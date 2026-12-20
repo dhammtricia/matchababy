@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Matcha Baby</title>
+<meta name="claude:search" content="A matcha-green baby tracker for iPad that logs feeds, nursing with a left/right timer, sleep, diapers, pumping, medicine, temperature, growth and postpartum check-ins. Includes a tummy time timer with a daily goal, CDC milestone checklists, a memory book of firsts, and animated baby sign language (ASL) cards. Shows time since last feed, daily totals, sleep rhythm charts and a growth chart with reference bands. Similar to Huckleberry or Baby Tracker, built on Google Sheets with Apps Script.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --matcha:#7E9B6A; --matcha-deep:#4F6B43; --matcha-soft:#DCE5CF; --matcha-mist:#EEF3E6;
+  --cream:#FBF7EE; --paper:#FFFDF8; --latte:#EADFC8; --line:#ECE5D4; --ink:#34402E; --muted:#7D8774;
+  --blush:#F2CFC2; --warn:#C8664E; --warn-bg:#FBE4DC;
+  --r:24px; --shadow:0 8px 24px rgba(79,107,67,.08);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;color:var(--ink);font:16px/1.45 Nunito,ui-rounded,system-ui,sans-serif}
+/* no rubber-band bounce: the page itself never scrolls, only <main> does */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+button,a,.chip,.tile,input,select,textarea{touch-action:manipulation}
+body{background:radial-gradient(circle at 1px 1px,rgba(126,155,106,.14) 1.3px,transparent 0) 0 0/22px 22px,var(--cream)}
+h1,h2,h3{font-family:Fredoka,Nunito,ui-rounded,sans-serif;font-weight:600;margin:0;letter-spacing:.2px}
+h1{font-size:34px} h2{font-size:21px} h3{font-size:17px}
+a{color:var(--matcha-deep);font-weight:700;cursor:pointer}
+button{font:inherit;color:inherit;cursor:pointer}
+.muted{color:var(--muted)} .small{font-size:13px} .grow{flex:1}
+
+/* ---------- layout ---------- */
+.app{display:grid;grid-template-columns:228px minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+.side{height:100%;overflow-y:auto;overscroll-behavior:none;padding:22px 14px 18px;background:linear-gradient(180deg,#E8EFDD,#DAE4CC);border-right:1px solid #CBD8BB;display:flex;flex-direction:column;gap:4px;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px 18px}
+.brand b{font-family:Fredoka,sans-serif;font-size:21px;font-weight:600;display:block;line-height:1.1}
+.brand small{color:var(--muted);font-weight:700;font-size:12px}
+.nav{display:flex;gap:12px;align-items:center;padding:11px 14px;border-radius:16px;border:0;background:transparent;font-weight:800;font-size:16px;text-align:left;transition:.15s}
+.nav i{font-style:normal;font-size:20px;width:26px;text-align:center}
+.nav:hover{background:rgba(255,255,255,.45)}
+.nav.on{background:var(--paper);box-shadow:0 4px 14px rgba(79,107,67,.13);color:var(--matcha-deep)}
+.side-foot{margin-top:auto;padding:12px 8px 0;display:flex;flex-direction:column;gap:8px}
+.side-foot label{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.sync{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);font-weight:700}
+.sync .dot{width:8px;height:8px;border-radius:50%;background:var(--matcha)}
+.sync.saving .dot{background:#E0B34E;animation:pulse 1s infinite}
+.sync.err .dot{background:var(--warn)}
+main{height:100%;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch;padding:28px max(34px,calc((100% - 1120px) / 2)) 120px}
+@media (max-width:1000px){ .app{grid-template-columns:200px minmax(0,1fr)} main{padding:24px 22px 120px} }
+@media (max-width:740px){
+  .app{grid-template-columns:1fr}
+  .side{position:fixed;inset:auto 0 0 0;height:auto;overflow:visible;flex-direction:row;justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid #CBD8BB}
+  .brand,.side-foot{display:none}
+  .nav{flex-direction:column;gap:0;font-size:10.5px;padding:6px 4px;border-radius:12px}
+  main{padding:18px 14px 110px}
+  h1{font-size:28px}
+}
+
+/* ---------- pieces ---------- */
+.card{background:var(--paper);border-radius:var(--r);padding:20px 22px;box-shadow:inset 0 1px 0 #fff,var(--shadow);border:1px solid var(--line)}
+.card + .card,.stack > * + *{margin-top:18px}
+.since > .card,.grid2 > .card,.grid-auto > .card{margin-top:0}
+.card-h{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.card-h h2{flex:1}
+.grid-auto{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.grid2{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;align-items:start}
+@media (max-width:1050px){ .grid2{grid-template-columns:1fr} }
+.section{margin-top:22px}
+.eyebrow{margin:0 0 2px;font-weight:800;color:var(--matcha);text-transform:uppercase;letter-spacing:1px;font-size:12.5px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+.hero p{margin:4px 0 0}
+.bowl{animation:bob 4s ease-in-out infinite;flex:none}
+.bubble{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;font-size:21px;flex:none;line-height:1}
+.bubble.big{width:52px;height:52px;font-size:26px}
+
+.btn{border:0;border-radius:999px;padding:11px 18px;font-weight:800;font-size:15px;background:var(--matcha-soft);color:var(--matcha-deep);transition:.15s;white-space:nowrap}
+.btn:active{transform:scale(.96)}
+.btn.primary{background:var(--matcha-deep);color:#fff;box-shadow:0 6px 14px rgba(79,107,67,.25)}
+.btn.ghost{background:transparent;border:1.5px solid #DCD4C1;color:var(--ink)}
+.btn.danger{color:var(--warn);border-color:#EBC3B6}
+.btn.danger.armed{background:var(--warn);color:#fff;border-color:var(--warn)}
+.btn.sm{padding:8px 14px;font-size:14px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+
+.seg{display:inline-flex;background:var(--matcha-mist);border-radius:999px;padding:4px;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 14px;border-radius:999px;font-weight:800;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--paper);color:var(--matcha-deep);box-shadow:0 2px 8px rgba(79,107,67,.15)}
+
+/* since cards */
+.since{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:1000px){.since{gap:12px}.since .card{padding:16px}.sc-big{font-size:25px}.sc-label{font-size:12.5px}}
+@media (max-width:740px){.since{grid-template-columns:1fr}}
+.since-card{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:4px}
+.since-card::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--accent)}
+.sc-top{display:flex;align-items:center;gap:10px}
+.sc-label{font-weight:800;color:var(--muted);font-size:14px;text-transform:uppercase;letter-spacing:.6px}
+.sc-big{font-family:Fredoka,sans-serif;font-size:31px;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+.sc-sub{color:var(--muted);font-weight:600;min-height:22px}
+.sc-act{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.since-card.live{background:linear-gradient(160deg,#F1EDF8,#FFFDF8 60%)}
+.since-card.live .sc-big{color:#6E5F9E}
+
+.banner{display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#FBE5DC,#FFF6F0);border-color:#F1D3C6;margin-bottom:18px;cursor:pointer;font-variant-numeric:tabular-nums}
+.banner span{color:var(--muted);font-weight:700}
+
+/* quick log */
+.quick{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px}
+.tile{border:0;background:var(--tint,#F4F1E8);border-radius:20px;padding:14px 6px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:14.5px;transition:.15s;box-shadow:inset 0 -3px 0 rgba(0,0,0,.04)}
+.tile span{font-size:30px;line-height:1.1;height:36px;display:grid;place-items:center}
+.tile:active{transform:scale(.94)}
+.tile .uses{font-size:11px;font-weight:700;color:var(--muted);margin-top:-3px}
+.tile:hover{filter:brightness(.98)}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.stat{background:var(--matcha-mist);border-radius:18px;padding:13px 15px}
+.stat b{display:block;font-family:Fredoka,sans-serif;font-size:25px;font-weight:600;line-height:1.15}
+.stat small{color:var(--muted);font-weight:700;font-size:13px}
+.stat .lbl{font-size:12.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+
+/* entries */
+.list{display:flex;flex-direction:column}
+.entry{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;padding:10px 6px;border:0;border-bottom:1.5px dashed var(--line);background:transparent;text-align:left;width:100%;border-radius:12px}
+.entry:hover{background:#FAF6EC}
+.entry:last-child{border-bottom:0}
+.entry b{display:block;font-weight:800}
+.entry small{color:var(--muted);font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.when{text-align:right;font-weight:800;font-size:14px;white-space:nowrap}
+.when small{font-weight:600;font-size:12px}
+.day-h{display:flex;align-items:baseline;gap:10px;margin:18px 0 6px;padding:0 4px}
+.day-h h3{font-size:18px}
+.day-h span{color:var(--muted);font-weight:700;font-size:13px}
+.flag{display:inline-block;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;margin-left:6px}
+.empty{text-align:center;padding:26px 10px;color:var(--muted);font-weight:700}
+.empty .e{font-size:40px;display:block;margin-bottom:6px}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+
+/* chips & forms */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid #E2DBC9;background:#fff;border-radius:999px;padding:9px 15px;font-weight:800;font-size:14.5px;transition:.12s}
+.chip.on{background:var(--matcha-deep);border-color:var(--matcha-deep);color:#fff}
+.chip.sw{text-shadow:0 1px 1px rgba(0,0,0,.12);box-shadow:inset 0 -2px 0 rgba(0,0,0,.08)}
+.chip.sw.on{box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--matcha-deep)}
+.chip.sw.on::before{content:"✓ ";font-weight:900}
+.tipbox{margin-top:10px;padding:10px 14px;border-radius:14px;background:var(--matcha-mist);color:var(--ink);font-weight:600;font-size:14px;line-height:1.4}
+.tipbox.warn{background:var(--warn-bg);color:#8E3B27;font-weight:700}
+#hoverTip{position:fixed;z-index:90;max-width:260px;background:var(--ink);color:#FBF7EE;font-size:13.5px;font-weight:600;line-height:1.4;padding:10px 13px;border-radius:14px;box-shadow:0 10px 26px rgba(0,0,0,.22);pointer-events:none;opacity:0;transition:opacity .12s;left:-999px;top:-999px}
+#hoverTip.show{opacity:1}
+#hoverTip.warn{background:#8E3B27}
+.chip.sm{padding:6px 11px;font-size:13.5px;min-width:38px}
+.fld{margin-bottom:16px}
+.fld > label{display:block;font-size:12.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px}
+input,textarea,select{width:100%;font:600 16px Nunito,system-ui,sans-serif;color:var(--ink);background:#FFFEFA;border:1.5px solid #E2DBC9;border-radius:14px;padding:12px 14px;outline:none;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+input:focus,textarea:focus,select:focus{border-color:var(--matcha)}
+textarea{min-height:76px;resize:vertical}
+.num{display:flex;align-items:center;gap:8px}
+.num input{text-align:center;max-width:130px;font-size:20px;font-weight:800}
+.num button{width:46px;height:46px;border-radius:50%;border:0;background:var(--matcha-mist);font-size:22px;font-weight:800;color:var(--matcha-deep);flex:none}
+.num .u{font-weight:800;color:var(--muted);margin-left:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* sheet / modal */
+.overlay{position:fixed;inset:0;overscroll-behavior:none;background:rgba(52,64,46,.32);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.overlay.hidden{display:none}
+.panel{background:var(--paper);width:min(600px,100%);max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;border-radius:30px;padding:22px 24px 20px;box-shadow:0 24px 60px rgba(52,64,46,.25);animation:up .22s ease-out}
+.sheet-h{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.sheet-h h2{flex:1;font-size:24px}
+.x{border:0;background:var(--matcha-mist);width:38px;height:38px;border-radius:50%;font-weight:800;color:var(--muted)}
+.sheet-actions{display:flex;gap:10px;align-items:center;position:sticky;bottom:-20px;background:var(--paper);padding:12px 0 4px}
+@media (max-width:740px){ .overlay{align-items:flex-end;padding:0} .panel{border-radius:28px 28px 0 0;max-height:92vh;padding-bottom:calc(20px + env(safe-area-inset-bottom))} }
+
+/* nursing timer */
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:8px 0 18px}
+.sidebtn{aspect-ratio:1;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#fff,#F6E6DC);box-shadow:inset 0 0 0 3px #F0D6C9,0 10px 24px rgba(201,139,107,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;max-width:220px;justify-self:center;width:100%}
+.sidebtn b{font-family:Fredoka,sans-serif;font-size:40px;font-weight:600;color:#B5734F;line-height:1}
+.sidebtn .t{font-family:Fredoka,sans-serif;font-size:30px;font-variant-numeric:tabular-nums}
+.sidebtn small{color:var(--muted);font-weight:800;font-size:12.5px}
+.sidebtn.run{background:radial-gradient(circle at 35% 30%,#FFF4EE,#F3C9B6);box-shadow:inset 0 0 0 3px #E7A98A,0 10px 30px rgba(201,139,107,.35)}
+.sidebtn.run::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:3px solid #E7A98A;animation:ring 1.6s ease-out infinite}
+.sidebtn.suggest::before{content:"suggested";position:absolute;top:-6px;background:var(--matcha-deep);color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;text-transform:uppercase;letter-spacing:.5px}
+.total{text-align:center;font-weight:800;color:var(--muted);margin-bottom:6px}
+.total span{font-family:Fredoka,sans-serif;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* charts */
+.chart{width:100%;height:auto;display:block}
+.chart .ax{font:700 12px Nunito,sans-serif;fill:#8C957F}
+.chart .gl{stroke:#EEE8DA;stroke-width:1}
+.chart .lane{fill:#F7F3E9}
+.chart .val{font:800 11px Nunito,sans-serif;fill:#6F7865}
+.legend{display:flex;gap:14px;font-size:13px;font-weight:700;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:5px;vertical-align:-1px}
+
+.bar{height:8px;border-radius:99px;background:#E1E9D5;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#9DBB82,#5E7F4B);border-radius:99px;transition:width .4s}
+.ms-item{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;width:100%;padding:10px 6px;border:0;border-bottom:1.5px dashed var(--line);background:transparent;text-align:left;border-radius:12px;font-weight:700;color:var(--ink)}
+.ms-item:hover{background:#FAF6EC}
+.ms-item small{display:block;color:var(--muted);font-weight:600;font-size:12.5px}
+.check{width:30px;height:30px;border-radius:50%;border:2px solid #D3CBB7;display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff;background:#fff}
+.ms-item.done .check{background:var(--matcha-deep);border-color:var(--matcha-deep)}
+.area-h{margin:18px 0 2px;font-weight:800;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.6px}
+.prog{display:flex;align-items:center;gap:12px}.prog .bar{flex:1;margin:0}
+.sign-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.sign{position:relative;border:1px solid var(--line);background:var(--paper);border-radius:22px;padding:8px 8px 12px;text-align:left;box-shadow:0 4px 14px rgba(79,107,67,.07);transition:.15s}
+.sign:active{transform:scale(.97)}
+.sign svg,.sign-big svg{width:100%;height:auto;display:block;border-radius:18px}
+.sign b{display:block;font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:19px;margin:8px 6px 0}
+.sign small{display:block;margin:0 6px;color:var(--muted);font-weight:700;font-size:12.5px}
+.sign .badge{position:absolute;top:14px;right:14px;background:#fff;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:800;color:var(--matcha-deep);box-shadow:0 2px 8px rgba(79,107,67,.15)}
+.sign .badge.soft{color:var(--muted)}
+.sign-detail{display:grid;grid-template-columns:minmax(0,230px) 1fr;gap:20px;align-items:start}
+@media (max-width:600px){.sign-detail{grid-template-columns:1fr}.sign-big{max-width:260px;margin:auto}}
+.steps{padding-left:22px;margin:8px 0 12px}.steps li{margin-bottom:6px;font-weight:600}
+.note-card{background:linear-gradient(135deg,#F3F6EC,#FFFDF8);border-color:#DCE5CF}
+.warn-card{background:linear-gradient(135deg,#FCEDE7,#FFFDF8);border-color:#F1D3C6}
+.mood-strip{display:flex;gap:6px;flex-wrap:wrap}
+.mood-strip div{width:44px;text-align:center;font-size:24px;background:var(--matcha-mist);border-radius:14px;padding:6px 0 4px}
+.mood-strip small{display:block;font-size:10.5px;font-weight:800;color:var(--muted)}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,160%);background:var(--ink);color:#FBF7EE;padding:12px 12px 12px 20px;border-radius:999px;font-weight:700;display:flex;align-items:center;gap:14px;z-index:80;transition:transform .25s,opacity .25s;box-shadow:0 10px 30px rgba(0,0,0,.2);max-width:92vw;opacity:0;pointer-events:none}
+#toast.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+#toast button{border:0;background:#5E7A4F;color:#fff;border-radius:999px;padding:7px 14px;font-weight:800}
+#toast:not(:has(button)){padding-right:20px}
+@media (max-width:740px){ #toast{bottom:90px} }
+
+/* loading */
+.loading{min-height:70vh;display:grid;place-items:center;text-align:center;color:var(--muted);font-weight:800}
+.loading svg{animation:bob 1.6s ease-in-out infinite}
+
+@keyframes bob{50%{transform:translateY(-5px) rotate(-2deg)}}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+@keyframes ring{from{opacity:.8;transform:scale(.97)}to{opacity:0;transform:scale(1.12)}}
+@keyframes pulse{50%{opacity:.3}}
+
+#print{display:none}
+@media print{
+  html,body{height:auto;overflow:visible}
+  body{background:#fff}
+  .app,.overlay,#toast{display:none!important}
+  #print{display:block;font:12px/1.45 Nunito,sans-serif;color:#222}
+  #print h1{font-size:22px} #print h2{font-size:15px;margin:16px 0 6px;color:#4F6B43;border-bottom:1px solid #ccc;padding-bottom:3px}
+  #print table{border-collapse:collapse;width:100%} #print td,#print th{border:1px solid #ddd;padding:4px 6px;text-align:left}
+  #print th{background:#EEF3E6}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side" id="side">
+    <div class="brand"><span id="brandBowl"></span><div><b>Matcha Baby</b><small id="brandSub">baby tracker</small></div></div>
+    <button class="nav" data-v="today"><i>🏡</i><span>Today</span></button>
+    <button class="nav" data-v="history"><i>📜</i><span>History</span></button>
+    <button class="nav" data-v="trends"><i>📈</i><span>Trends</span></button>
+    <button class="nav" data-v="growth"><i>🌱</i><span>Growth</span></button>
+    <button class="nav" data-v="milestones"><i>🌟</i><span>Milestones</span></button>
+    <button class="nav" data-v="signs"><i>👋</i><span>Signs</span></button>
+    <button class="nav" data-v="health"><i>🩺</i><span>Health</span></button>
+    <button class="nav" data-v="mama"><i>🍵</i><span>Mama</span></button>
+    <button class="nav" data-v="settings"><i>⚙️</i><span>Settings</span></button>
+    <div class="side-foot">
+      <label for="whoSel">Logging as</label>
+      <select id="whoSel"></select>
+      <div class="sync" id="sync"><span class="dot"></span><span id="syncTxt">Connecting…</span></div>
+    </div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="overlay hidden" id="sheet"><div class="panel" id="panel"></div></div>
+<div id="toast"></div>
+<div id="print"></div>
+
+<script>
+/* =========================================================
+   🍵 Matcha Baby — front end
+   Runs inside Google Apps Script. Opened anywhere else it
+   switches to a demo with sample data (nothing is saved).
+   ========================================================= */
+
+const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+
+/* ---------- tiny helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => 'x' + Math.random().toString(36).slice(2, 11);
+const round = (n, d = 1) => { const p = 10 ** d; return Math.round((+n || 0) * p) / p; };
+const blank = v => v === '' || v == null || (typeof v === 'number' && isNaN(v));
+const now = () => Date.now();
+const T = iso => iso ? new Date(iso).getTime() : NaN;
+const iso = ms => new Date(ms).toISOString();
+const pad = n => String(n).padStart(2, '0');
+const toInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const toDateInput = ms => toInput(ms).slice(0, 10);
+const clock = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dateShort = ms => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+const dayStart = (i = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); return d.getTime(); };
+const hm = min => { if (min > 0 && min < .5) return '<1m'; min = Math.max(0, Math.round(min)); if (min < 60) return min + 'm'; const h = Math.floor(min / 60), m = min % 60; return m ? `${h}h ${m}m` : `${h}h`; };
+const ago = ms => { const m = (now() - ms) / 6e4; if (m < 1) return 'just now'; if (m < 1440) return hm(m) + ' ago'; const d = Math.floor(m / 1440); return `${d}d ${Math.floor((m % 1440) / 60)}h ago`; };
+const stopwatch = ms => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(x); };
+const dayLabel = ms => { const a = new Date(ms); a.setHours(0, 0, 0, 0); const t = a.getTime(); if (t === dayStart(0)) return 'Today'; if (t === dayStart(1)) return 'Yesterday'; return a.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }); };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('mb_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('mb_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- state ---------- */
+const S = {
+  data: { Log: [], Growth: [], Health: [], Mom: [], Milestones: [] },
+  settings: {}, timers: {}, view: store.get('view', 'today'),
+  filter: 'All', range: 7, histDays: 7, pending: 0, timerHold: 0, loaded: false, ssUrl: ''
+};
+const set = () => Object.assign({ name: 'Baby', birth: '', sex: 'girl', units: 'imperial', temp: 'F', caregivers: ['Mom', 'Dad'] }, S.settings);
+const who = () => { const c = set().caregivers; const w = store.get('who', ''); return c.includes(w) ? w : (c[0] || ''); };
+const L = () => S.data.Log;
+const when = r => T(r.Start || r.Date);
+const sorted = arr => arr.slice().sort((a, b) => when(b) - when(a));
+
+/* ---------- units (sheet stores ml, kg, cm, °C) ---------- */
+const imp = () => set().units === 'imperial';
+const ML_OZ = 29.5735, KG_LB = 2.20462;
+const volU = () => imp() ? 'oz' : 'ml';
+const outVol = ml => blank(ml) ? '' : imp() ? round(ml / ML_OZ, 1) : Math.round(ml);
+const inMl = v => blank(v) ? '' : imp() ? round(v * ML_OZ, 1) : +v;
+const fmtVol = ml => `${outVol(+ml || 0)} ${volU()}`;
+const tU = () => set().temp === 'C' ? '°C' : '°F';
+const outT = c => blank(c) ? '' : set().temp === 'C' ? round(c, 1) : round(c * 9 / 5 + 32, 1);
+const inC = v => blank(v) ? '' : set().temp === 'C' ? +v : round((v - 32) * 5 / 9, 2);
+const lenU = () => imp() ? 'in' : 'cm';
+const outLen = cm => blank(cm) ? '' : imp() ? round(cm / 2.54, 1) : round(cm, 1);
+const inCm = v => blank(v) ? '' : imp() ? round(v * 2.54, 2) : +v;
+const fmtWt = kg => { if (blank(kg) || !kg) return '—'; if (imp()) { const tot = kg * KG_LB * 16; let lb = Math.floor(tot / 16), oz = round(tot - lb * 16, 1); if (oz >= 16) { lb++; oz = 0; } return `${lb} lb ${oz} oz`; } return `${round(kg, 2)} kg`; };
+const fmtWtDiff = kg => { const s = kg >= 0 ? '+' : '−'; return imp() ? `${s}${Math.abs(round(kg * KG_LB * 16, 1))} oz` : `${s}${Math.abs(Math.round(kg * 1000))} g`; };
+
+/* ---------- backend bridge ---------- */
+function api(fn, ...args) {
+  if (IS_GAS) return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  const copy = JSON.parse(JSON.stringify(args));
+  return new Promise(res => setTimeout(() => res(JSON.parse(JSON.stringify(Mock[fn](...copy) ?? null))), 150));
+}
+function sync(p) {
+  S.pending++; setSync('saving');
+  p.then(() => { S.pending--; if (!S.pending) setSync('ok'); })
+   .catch(err => { S.pending--; setSync('err'); toast('⚠️ Couldn’t save: ' + (err && err.message || err)); setTimeout(() => refresh(true), 800); });
+}
+function setSync(st) {
+  const el = $('#sync'); if (!el) return;
+  el.className = 'sync ' + st;
+  $('#syncTxt').textContent = st === 'saving' ? 'Saving…' : st === 'err' ? 'Not synced' : (IS_GAS ? 'Synced ' + clock(now()) : 'Demo mode · not saved');
+}
+async function refresh(force) {
+  if (S.pending > 0 && !force) return;
+  try {
+    const d = await api('getAll');
+    if (S.pending > 0 && !force) return;
+    const sig = JSON.stringify(d);
+    if (sig === S.sig && S.loaded) { setSync('ok'); return; }
+    S.sig = sig;
+    S.data = { Log: d.log || [], Growth: d.growth || [], Health: d.health || [], Mom: d.mom || [], Milestones: d.milestones || [] };
+    S.settings = d.settings || {};
+    if (now() > S.timerHold) S.timers = d.timers || {};
+    S.ssUrl = d.ssUrl || '';
+    S.loaded = true; setSync('ok');
+    if (!S.sheetOpen) render();
+    else if (S.sheetKind === 'nurse') renderNurse();
+  } catch (e) { setSync('err'); if (!S.loaded) $('#main').innerHTML = `<div class="loading"><div>${bowl(80)}<p>Couldn’t reach your sheet.<br><span class="small">${esc(e.message || e)}</span></p><button class="btn primary" onclick="refresh(true)">Try again</button></div></div>`; }
+}
+function pushTimers() { S.timerHold = now() + 8000; sync(api('setTimers', S.timers)); }
+
+/* ---------- look & feel ---------- */
+const META = {
+  Feed:   { e: '🍼', bg: '#F8E3D3', fg: '#C98B6B' },
+  Sleep:  { e: '🌙', bg: '#E6E0F1', fg: '#8A7FB0' },
+  Diaper: { e: '🧷', bg: '#F4EBC6', fg: '#B49A3C' },
+  Pump:   { e: '🥛', bg: '#FBE7E1', fg: '#C98579' },
+  Med:    { e: '💊', bg: '#D9E7EC', fg: '#5F8797' },
+  Temp:   { e: '🌡️', bg: '#F7DCD2', fg: '#C46E57' },
+  Note:   { e: '📝', bg: '#DCE7CF', fg: '#5E7A4F' },
+  Tummy:  { e: '🐢', bg: '#E2EED6', fg: '#6E9A55' },
+};
+const KIND = { Visit: '🩺', Vaccine: '💉', Appointment: '📅', Illness: '🤒' };
+const MOODS = ['', '😣', '😕', '😐', '🙂', '🥰'];
+function bowl(s = 44) {
+  return `<svg class="bowl" width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="57" rx="19" ry="3.2" fill="#000" opacity=".06"/><path d="M8 30h48c0 14-10.7 24-24 24S8 44 8 30z" fill="#F4ECDD" stroke="#D9CCB3" stroke-width="1.5"/><ellipse cx="32" cy="30" rx="24" ry="6" fill="#8FAE74"/><ellipse cx="32" cy="29.2" rx="19" ry="3.6" fill="#A9C58E"/><path d="M26 28.5c3.5-1.8 8.5-1.8 12 0" stroke="#D3E3BE" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="25" cy="41" r="1.9" fill="#4A3F35"/><circle cx="39" cy="41" r="1.9" fill="#4A3F35"/><path d="M29.5 44.3q2.5 2.3 5 0" stroke="#4A3F35" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="20.5" cy="44.6" r="2.7" fill="#F2B8A8" opacity=".75"/><circle cx="43.5" cy="44.6" r="2.7" fill="#F2B8A8" opacity=".75"/><path d="M33 23c0-7.5 5-12.5 12.5-12.5C44.5 18 40 23 33 23z" fill="#5E7F4B"/><path d="M33.5 22.5c2.5-4.5 5.5-7.5 10-9.5" stroke="#9DBB82" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>`;
+}
+function greet() { const h = new Date().getHours(); return h < 5 ? 'Hello, night owl 🌙' : h < 12 ? 'Good morning ☀️' : h < 17 ? 'Good afternoon 🍵' : 'Good evening 🌿'; }
+function ageDays() { const b = set().birth; if (!b) return null; return Math.round((dayStart(0) - new Date(b + 'T00:00').getTime()) / 864e5); }
+function ageAt(ms) {
+  const b = set().birth; if (!b) return '';
+  const bd = new Date(b + 'T00:00'), n = new Date(ms); n.setHours(0, 0, 0, 0);
+  const days = Math.round((n - bd) / 864e5);
+  if (days < 0) return `${-days} day${days === -1 ? '' : 's'} before birth`;
+  if (days === 0) return 'birth day';
+  if (days < 14) return `${days} day${days === 1 ? '' : 's'}`;
+  if (days < 91) { const w = Math.floor(days / 7), d = days % 7; return `${w} weeks${d ? ` ${d} day${d > 1 ? 's' : ''}` : ''}`; }
+  let m = (n.getFullYear() - bd.getFullYear()) * 12 + n.getMonth() - bd.getMonth(); if (n.getDate() < bd.getDate()) m--;
+  if (m >= 24) return `${Math.floor(m / 12)} years${m % 12 ? ` ${m % 12} months` : ''}`;
+  const an = new Date(bd); an.setMonth(bd.getMonth() + m); const w = Math.floor((n - an) / 6048e5);
+  return `${m} months${w ? ` ${w} week${w > 1 ? 's' : ''}` : ''}`;
+}
+function ageText() { const d = ageDays(); if (d == null) return ''; if (d < 0) return `Due in ${-d} day${d === -1 ? '' : 's'}`; if (d === 0) return 'Born today 🎉'; return ageAt(now()) + ' old'; }
+/* tummy time goal: AAP suggests short sessions a few times a day, working up to 15–30 min/day by 7 weeks */
+function tummyGoal() { const g = +set().tummyGoal; if (g > 0) return g; const d = ageDays(); return d == null || d >= 49 ? 30 : d < 14 ? 10 : 15; }
+
+/* ---------- describing entries ---------- */
+function describe(r) {
+  let e = META[r.Type]?.e || '•', title = r.Type, sub = '', flag = '';
+  const n = r.Notes ? String(r.Notes) : '';
+  switch (r.Type) {
+    case 'Feed':
+      if (r.Detail === 'Breast') { e = '🤱'; title = `Nursed ${hm(+r.Minutes || 0)}`; sub = [r.Left ? `L ${hm(r.Left)}` : '', r.Right ? `R ${hm(r.Right)}` : '', r.Tag ? `ended ${r.Tag}` : ''].filter(Boolean).join(' · '); }
+      else if (r.Detail === 'Solids') { e = '🥣'; title = `Solids${r.Tag ? ': ' + r.Tag : ''}`; }
+      else { title = `Bottle ${fmtVol(r.Amount)}`; sub = r.Tag || ''; }
+      break;
+    case 'Sleep': {
+      const end = r.End ? T(r.End) : now();
+      title = `Slept ${hm((end - T(r.Start)) / 6e4)}`; sub = `${clock(T(r.Start))} – ${r.End ? clock(end) : 'now'}${r.Tag ? ' · ' + r.Tag : ''}`;
+      if (r.Detail === 'Night') e = '🌛';
+      break; }
+    case 'Diaper':
+      e = r.Detail === 'Wet' ? '💧' : r.Detail === 'Dry' ? '✨' : '💩';
+      title = { Wet: 'Wet diaper', Dirty: 'Dirty diaper', Both: 'Wet + dirty', Dry: 'Dry check' }[r.Detail] || 'Diaper';
+      sub = r.Tag || ''; if (/Red|Black|white/i.test(r.Tag || '') && !/meconium/i.test(r.Tag || '')) flag = 'Mention to doctor';
+      break;
+    case 'Pump': title = `Pumped ${fmtVol(r.Amount)}`; sub = [r.Left ? `L ${fmtVol(r.Left)}` : '', r.Right ? `R ${fmtVol(r.Right)}` : '', r.Minutes ? hm(r.Minutes) : ''].filter(Boolean).join(' · '); break;
+    case 'Med': title = `${r.Detail || 'Medicine'}${blank(r.Amount) ? '' : ` · ${r.Amount} ${r.Unit || ''}`}`; break;
+    case 'Temp': title = `${outT(r.Amount)}${tU()}`; sub = r.Tag || ''; if (+r.Amount >= 38) flag = 'Fever'; break;
+    case 'Tummy': title = `Tummy time ${hm(+r.Minutes || 0)}`; sub = [{ Happy: '😊 happy', OK: '😐 OK', Fussy: '😫 fussy' }[r.Detail] || '', r.Tag].filter(Boolean).join(' · '); break;
+    case 'Note': e = r.Detail === 'Milestone' ? '⭐' : r.Detail === 'Question' ? '❓' : '📝'; title = r.Detail === 'Question' ? 'Ask the doctor' : (r.Detail || 'Note'); sub = n; break;
+  }
+  if (n && r.Type !== 'Note') sub = sub ? `${sub} · ${n}` : n;
+  return { e, title, sub, flag, bg: META[r.Type]?.bg || '#eee' };
+}
+function formKey(sheet, r) {
+  if (sheet !== 'Log') return sheet.toLowerCase();
+  if (r.Type === 'Feed') return r.Detail === 'Breast' ? 'breast' : r.Detail === 'Solids' ? 'solids' : 'bottle';
+  return r.Type.toLowerCase();
+}
+function entryRow(r) {
+  const d = describe(r);
+  return `<button class="entry" onclick="editRow('Log','${r.ID}')"><span class="bubble" style="background:${d.bg}">${d.e}</span><span><b>${esc(d.title)}${d.flag ? `<span class="flag">${d.flag}</span>` : ''}</b>${d.sub ? `<small>${esc(d.sub)}</small>` : ''}</span><span class="when">${clock(when(r))}${r.Caregiver ? `<small class="muted">${esc(r.Caregiver)}</small>` : ''}</span></button>`;
+}
+function healthRow(r) {
+  const due = r.NextDue ? T(r.NextDue) : null, overdue = due && due < dayStart(0);
+  const sub = [r.Provider, r.Date ? dateShort(T(r.Date)) : '', due ? `next: ${dateShort(due)}` : '', r.Notes].filter(Boolean).join(' · ');
+  return `<button class="entry" onclick="editRow('Health','${r.ID}')"><span class="bubble" style="background:#D9E7EC">${KIND[r.Kind] || '🩺'}</span><span><b>${esc(r.Title || r.Kind)}${overdue ? '<span class="flag">Overdue</span>' : ''}</b><small>${esc(sub)}</small></span><span class="when">${r.Date ? dateShort(T(r.Date)) : ''}<small class="muted">${esc(r.Kind || '')}</small></span></button>`;
+}
+function emptyBox(e, msg) { return `<div class="empty"><span class="e">${e}</span>${msg}</div>`; }
+
+/* ---------- stats ---------- */
+function dayStats(a, b) {
+  const s = { feeds: 0, bottle: 0, breast: 0, sleep: 0, wet: 0, dirty: 0, pump: 0, tummy: 0, any: false };
+  for (const r of L()) {
+    const t = T(r.Start);
+    if (r.Type === 'Sleep') { const e = r.End ? T(r.End) : now(); const ov = Math.min(e, b) - Math.max(t, a); if (ov > 0) { s.sleep += ov / 6e4; s.any = true; } continue; }
+    if (t < a || t >= b) continue;
+    s.any = true;
+    if (r.Type === 'Feed') { s.feeds++; if (r.Detail === 'Bottle') s.bottle += +r.Amount || 0; if (r.Detail === 'Breast') s.breast += +r.Minutes || 0; }
+    if (r.Type === 'Diaper') { if (r.Detail === 'Wet' || r.Detail === 'Both') s.wet++; if (r.Detail === 'Dirty' || r.Detail === 'Both') s.dirty++; }
+    if (r.Type === 'Pump') s.pump += +r.Amount || 0;
+    if (r.Type === 'Tummy') s.tummy += +r.Minutes || 0;
+  }
+  if (S.timers.tummy) { const t = T(S.timers.tummy.startedAt); if (t >= a && t < b) s.tummy += (now() - t) / 6e4; }
+  if (S.timers.sleep) { const t = T(S.timers.sleep.startedAt), ov = Math.min(now(), b) - Math.max(t, a); if (ov > 0) s.sleep += ov / 6e4; }
+  return s;
+}
+function upcoming() {
+  const a = dayStart(0), horizon = now() + 30 * 864e5, out = [];
+  for (const r of S.data.Health) {
+    if (r.NextDue && T(r.NextDue) <= horizon && T(r.NextDue) >= a - 60 * 864e5) out.push({ r, t: T(r.NextDue), label: `${r.Title} due` });
+    if (r.Kind === 'Appointment' && r.Date && T(r.Date) >= a && T(r.Date) <= horizon) out.push({ r, t: T(r.Date), label: r.Title });
+  }
+  return out.sort((x, y) => x.t - y.t);
+}
+function upcomingList(max = 5) {
+  const u = upcoming().slice(0, max);
+  if (!u.length) return emptyBox('🗓️', 'Nothing coming up.<br><a onclick="openForm(\'health\',{preset:{Kind:\'Appointment\'}})">Add an appointment</a>');
+  return `<div class="list">${u.map(({ r, t, label }) => { const od = t < dayStart(0); const days = Math.round((t - dayStart(0)) / 864e5);
+    return `<button class="entry" onclick="editRow('Health','${r.ID}')"><span class="bubble" style="background:${od ? 'var(--warn-bg)' : '#D9E7EC'}">${KIND[r.Kind] || '📅'}</span><span><b>${esc(label)}</b><small>${esc([r.Provider, r.Kind].filter(Boolean).join(' · '))}</small></span><span class="when" style="${od ? 'color:var(--warn)' : ''}">${od ? 'Overdue' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'in ' + days + 'd'}<small class="muted">${dateShort(t)}</small></span></button>`; }).join('')}</div>`;
+}
+
+/* =========================================================
+   VIEWS
+   ========================================================= */
+const VIEWS = {};
+
+/* ---------- quick log: most-used first ---------- */
+const QUICK = [
+  { id: 'nurse', e: '🤱', l: 'Nurse', fn: 'openNurse()', c: '#FBE5DA', m: r => r.Type === 'Feed' && r.Detail === 'Breast' },
+  { id: 'bottle', e: '🍼', l: 'Bottle', fn: "openForm('bottle')", c: '#F8E3D3', m: r => r.Type === 'Feed' && r.Detail === 'Bottle' },
+  { id: 'sleep', e: '🌙', l: 'Sleep', fn: 'sleepToggle()', c: '#E6E0F1', m: r => r.Type === 'Sleep' },
+  { id: 'tummy', e: '🐢', l: 'Tummy time', fn: 'tummyToggle()', c: '#E2EED6', m: r => r.Type === 'Tummy' },
+  { id: 'wet', e: '💧', l: 'Wet', fn: "quickDiaper('Wet')", c: '#E1ECF0', m: r => r.Type === 'Diaper' && r.Detail === 'Wet' },
+  { id: 'dirty', e: '💩', l: 'Dirty', fn: "quickDiaper('Dirty')", c: '#F4EBC6', m: r => r.Type === 'Diaper' && r.Detail === 'Dirty' },
+  { id: 'both', e: '🧷', l: 'Both', fn: "quickDiaper('Both')", c: '#F1E9D6', m: r => r.Type === 'Diaper' && r.Detail === 'Both' },
+  { id: 'pump', e: '🥛', l: 'Pump', fn: "openForm('pump')", c: '#FBE7E1', m: r => r.Type === 'Pump' },
+  { id: 'solids', e: '🥣', l: 'Solids', fn: "openForm('solids')", c: '#F3EEDC', m: r => r.Type === 'Feed' && r.Detail === 'Solids' },
+  { id: 'med', e: '💊', l: 'Medicine', fn: "openForm('med')", c: '#D9E7EC', m: r => r.Type === 'Med' },
+  { id: 'temp', e: '🌡️', l: 'Temp', fn: "openForm('temp')", c: '#F7DCD2', m: r => r.Type === 'Temp' },
+  { id: 'note', e: '📝', l: 'Note', fn: "openForm('note')", c: '#DCE7CF', m: r => r.Type === 'Note' },
+  { id: 'growth', e: '📏', l: 'Growth', fn: "openForm('growth')", c: '#E4EDD8', sheet: 'Growth' },
+];
+const quickMode = () => store.get('qmode', 'smart');
+function setQuickMode(m) { store.set('qmode', m); S.qOrder = null; render(); toast(m === 'smart' ? '✨ Most-used buttons first' : 'Classic button order'); }
+function quickUse() {
+  // score = entries in the last 14 days, with entries from the last 3 days counting 1.5×
+  const a14 = dayStart(13), a3 = dayStart(2), score = {}, week = {}, a7 = dayStart(6);
+  for (const q of QUICK) {
+    let sc = 0, wk = 0;
+    for (const r of S.data[q.sheet || 'Log']) { const t = when(r); if (t < a14 || (q.m && !q.m(r))) continue; sc += t >= a3 ? 1.5 : 1; if (t >= a7) wk++; }
+    score[q.id] = sc; week[q.id] = wk;
+  }
+  return { score, week };
+}
+function quickTiles(sl, tm) {
+  const { score, week } = quickUse(), smart = quickMode() === 'smart';
+  // the order is kept for 10 minutes so buttons don't jump around while you tap
+  if (smart && (!S.qOrder || now() - S.qAt > 6e5)) {
+    S.qOrder = QUICK.map((q, i) => ({ id: q.id, s: score[q.id], i })).sort((x, y) => y.s - x.s || x.i - y.i).map(x => x.id); S.qAt = now();
+  }
+  const list = smart ? S.qOrder.map(id => QUICK.find(q => q.id === id)) : QUICK;
+  return list.map(q => {
+    let e = q.e, l = q.l;
+    if (q.id === 'sleep' && sl) { e = '☀️'; l = 'Woke up'; }
+    if (q.id === 'tummy' && tm) { e = '✅'; l = 'Tummy done'; }
+    return [e, l, q.fn, q.c, smart && week[q.id] ? week[q.id] : 0];
+  });
+}
+
+VIEWS.today = () => {
+  const st = set(), log = sorted(L());
+  const lastFeed = log.find(r => r.Type === 'Feed');
+  const lastBreast = log.find(r => r.Type === 'Feed' && r.Detail === 'Breast');
+  const lastSleep = log.find(r => r.Type === 'Sleep' && r.End);
+  const lastDiaper = log.find(r => r.Type === 'Diaper');
+  const nextSide = lastBreast?.Tag === 'L' ? 'Right' : lastBreast?.Tag === 'R' ? 'Left' : '';
+  const sd = dayStats(dayStart(0), dayStart(-1));
+  const recent = log.filter(r => when(r) >= now() - 864e5);
+  const bt = S.timers.breast, sl = S.timers.sleep, tm = S.timers.tummy, tg = tummyGoal();
+  const msAge = msBucket(), msIt = msItems(msAge), msLeft = msIt.filter(i => !msDone(i.key));
+  const welcome = !L().length && !st.birth;
+
+  const feedCard = sinceCard('Feed', 'Last feed', lastFeed ? when(lastFeed) : 0,
+    lastFeed ? esc(describe(lastFeed).title) + (nextSide ? ` · next side <b style="color:var(--ink)">${nextSide}</b>` : '') : 'No feeds logged yet',
+    `<button class="btn sm" onclick="openNurse()">🤱 Nurse</button><button class="btn sm" onclick="openForm('bottle')">🍼 Bottle</button>`);
+  const sleepCard = sl
+    ? `<div class="card since-card live" style="--accent:#8A7FB0"><div class="sc-top"><span class="bubble" style="background:#E6E0F1">😴</span><span class="sc-label">Sleeping</span></div><div class="sc-big" data-sw="${T(sl.startedAt)}">${stopwatch(now() - T(sl.startedAt))}</div><div class="sc-sub">Fell asleep at ${clock(T(sl.startedAt))}</div><div class="sc-act"><button class="btn sm primary" onclick="sleepToggle()">☀️ Woke up</button><button class="btn sm ghost" onclick="adjustSleep()">Edit start</button></div></div>`
+    : sinceCard('Sleep', 'Awake for', lastSleep ? T(lastSleep.End) : 0, lastSleep ? `Last sleep ${hm(+lastSleep.Minutes || (T(lastSleep.End) - T(lastSleep.Start)) / 6e4)}` : 'No sleep logged yet',
+      `<button class="btn sm" onclick="sleepToggle()">🌙 Start sleep</button><button class="btn sm ghost" onclick="openForm('sleep')">+ Past nap</button>`, true);
+  const diaperCard = sinceCard('Diaper', 'Last diaper', lastDiaper ? when(lastDiaper) : 0, lastDiaper ? esc(describe(lastDiaper).title) : 'No diapers logged yet',
+    `<button class="btn sm" onclick="quickDiaper('Wet')">💧 Wet</button><button class="btn sm" onclick="quickDiaper('Dirty')">💩 Dirty</button><button class="btn sm ghost" onclick="openForm('diaper')">More</button>`);
+
+  const Q = quickTiles(sl, tm);
+
+  return `
+  <header class="hero">
+    <div><p class="eyebrow">${greet()}</p><h1>${esc(st.name)}</h1><p class="muted" style="font-weight:700">${ageText() || '<a onclick="go(\'settings\')">Add a name & birthday →</a>'}</p></div>
+    ${bowl(88)}
+  </header>
+  ${welcome ? `<div class="card note-card" style="margin-bottom:18px"><h3>Welcome to Matcha Baby 🍵</h3><p class="muted" style="margin:6px 0 12px">Start in Settings: add your baby’s name, birthday and who’s helping. Then tap the buttons below to log feeds, sleep and diapers. Every caregiver sees the same data.</p><button class="btn primary sm" onclick="go('settings')">Open Settings</button></div>` : ''}
+  ${bt ? `<div class="card banner" onclick="openNurse()"><span class="bubble" style="background:#fff">🤱</span><div class="grow"><b style="color:var(--ink)">Nursing in progress</b><br><span>L <span data-bt="L"></span> · R <span data-bt="R"></span> · total <span data-bt="T"></span></span></div><button class="btn primary sm">Open timer</button></div>` : ''}
+  ${tm ? `<div class="card banner" style="background:linear-gradient(90deg,#E2EED6,#F7FAF1);border-color:#D2E0C2" onclick="tummyToggle()"><span class="bubble" style="background:#fff">🐢</span><div class="grow"><b style="color:var(--ink)">Tummy time</b> <span data-sw="${T(tm.startedAt)}"></span><br><span class="small">Stay close and keep watching. Stop when baby gets tired or fussy.</span></div><button class="btn primary sm">Done</button></div>` : ''}
+  <section class="since">${feedCard}${sleepCard}${diaperCard}</section>
+
+  <section class="card section">
+    <div class="card-h"><h2>Quick log</h2><span class="muted small">${quickMode() === 'smart' ? 'Your most-used first' : 'Tap once. Diapers save right away.'}</span><div class="seg"><button class="${quickMode() === 'smart' ? 'on' : ''}" onclick="setQuickMode('smart')">✨ Most used</button><button class="${quickMode() === 'fixed' ? 'on' : ''}" onclick="setQuickMode('fixed')">Classic</button></div></div>
+    <div class="quick">${Q.map(([e, l, fn, c, n]) => `<button class="tile" style="--tint:${c}" onclick="${fn}"><span>${e}</span>${l}${n ? `<small class="uses">${n}× this week</small>` : ''}</button>`).join('')}</div>
+  </section>
+
+  <div class="grid2 section">
+    <div class="card">
+      <div class="card-h"><h2>Today so far</h2><a class="small" onclick="go('trends')">Trends →</a></div>
+      <div class="stats">
+        ${stat('Feeds', sd.feeds, [sd.bottle ? fmtVol(sd.bottle) + ' bottle' : '', sd.breast ? hm(sd.breast) + ' nursing' : ''].filter(Boolean).join(' · ') || '—')}
+        ${stat('Sleep', hm(sd.sleep), 'since midnight')}
+        <div class="stat"><div class="lbl">Tummy time</div><b>${hm(sd.tummy)}</b><small>${sd.tummy >= tg ? 'goal reached 🎉' : `of ${tg}m goal`}</small><div class="bar"><i style="width:${Math.min(100, sd.tummy / tg * 100)}%"></i></div></div>
+        ${stat('Wet', sd.wet, 'diapers')}
+        ${stat('Dirty', sd.dirty, 'diapers')}
+        ${sd.pump ? stat('Pumped', fmtVol(sd.pump), 'today') : ''}
+      </div>
+    </div>
+    <div class="card"><div class="card-h"><h2>Coming up</h2><a class="small" onclick="go('health')">Health →</a></div>${upcomingList(4)}</div>
+  </div>
+
+  <section class="card section">
+    <div class="card-h"><h2>🌟 Milestones to watch for</h2><a class="small" onclick="go('milestones')">All milestones →</a></div>
+    <div class="prog" style="margin-bottom:6px"><b>${msIt.length - msLeft.length} of ${msIt.length}</b><span class="muted small" style="font-weight:700">by ${msLabel(msAge)}</span><div class="bar"><i style="width:${(msIt.length - msLeft.length) / msIt.length * 100}%"></i></div></div>
+    ${msLeft.length ? msLeft.slice(0, 3).map(msRow).join('') : `<p class="muted">All ${msLabel(msAge)} milestones checked off 🎉</p>`}
+  </section>
+
+  ${(() => { const pr = practicing(); if (!pr.length) return ''; const sg = SIGNS.find(s => s.id === pr[Math.floor(dayStart(0) / 864e5) % pr.length]);
+    return `<section class="card section"><div class="card-h"><h2>👋 Sign of the day</h2><a class="small" onclick="go('signs')">All signs →</a></div><div style="display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:center;cursor:pointer" onclick="openSign('${sg.id}')"><div class="sign-big">${signSVG(sg)}</div><div><h3 style="font-size:22px">${esc(sg.name)}</h3><p class="muted" style="margin:4px 0 0;font-weight:600">${esc(sg.steps[0])} ${esc(sg.steps[1] || '')}</p><p class="small" style="margin:6px 0 0"><b>Use it:</b> ${esc(sg.when)}</p></div></div></section>`; })()}
+
+  <section class="card section">
+    <div class="card-h"><h2>Last 24 hours</h2><button class="btn sm ghost" onclick="openPicker()">+ Add entry</button></div>
+    ${recent.length ? `<div class="list">${recent.map(entryRow).join('')}</div>` : emptyBox('🍵', 'Nothing in the last 24 hours yet.')}
+  </section>`;
+};
+function sinceCard(type, label, ms, sub, actions, durOnly) {
+  const m = META[type];
+  const big = ms ? (durOnly ? `<div class="sc-big" data-dur="${ms}">${hm((now() - ms) / 6e4)}</div>` : `<div class="sc-big" data-ago="${ms}">${ago(ms)}</div>`) : `<div class="sc-big">—</div>`;
+  return `<div class="card since-card" style="--accent:${m.fg}"><div class="sc-top"><span class="bubble" style="background:${m.bg}">${m.e}</span><span class="sc-label">${label}</span></div>${big}<div class="sc-sub">${sub}</div><div class="sc-act">${actions}</div></div>`;
+}
+function stat(lbl, big, small) { return `<div class="stat"><div class="lbl">${lbl}</div><b>${big}</b><small>${small}</small></div>`; }
+
+VIEWS.history = () => {
+  const types = ['All', 'Feed', 'Sleep', 'Diaper', 'Tummy', 'Pump', 'Med', 'Temp', 'Note'];
+  const cut = dayStart(S.histDays - 1);
+  const all = sorted(L()).filter(r => S.filter === 'All' || r.Type === S.filter);
+  const rows = all.filter(r => when(r) >= cut);
+  const groups = {};
+  rows.forEach(r => { const k = toDateInput(when(r)); (groups[k] = groups[k] || []).push(r); });
+  return `
+  <header class="hero"><div><p class="eyebrow">Every little moment</p><h1>History</h1></div><button class="btn primary" onclick="openPicker()">+ Add entry</button></header>
+  <div class="card">
+    <div class="filters">${types.map(t => `<button class="chip sm ${S.filter === t ? 'on' : ''}" onclick="S.filter='${t}';render()">${t === 'All' ? '✨ All' : (META[t].e + ' ' + t)}</button>`).join('')}</div>
+    ${Object.keys(groups).length ? Object.entries(groups).map(([k, list]) => { const a = new Date(k + 'T00:00').getTime(); const s = dayStats(a, a + 864e5);
+      return `<div class="day-h"><h3>${dayLabel(a)}</h3><span>${s.feeds} feeds · ${hm(s.sleep)} sleep · ${s.wet} wet · ${s.dirty} dirty${s.tummy ? ` · ${hm(s.tummy)} tummy` : ''}</span></div><div class="list">${list.map(entryRow).join('')}</div>`; }).join('')
+      : emptyBox('🍃', 'No entries in this range.')}
+    ${all.length > rows.length ? `<div style="text-align:center;margin-top:14px"><button class="btn ghost" onclick="S.histDays+=7;render()">Show older</button></div>` : ''}
+  </div>`;
+};
+
+VIEWS.trends = () => {
+  const N = S.range, days = [];
+  for (let i = N - 1; i >= 0; i--) { const a = dayStart(i), b = dayStart(i - 1); days.push({ a, b, s: dayStats(a, b) }); }
+  const full = days.slice(0, -1).filter(d => d.s.any);
+  const avg = k => full.length ? full.reduce((t, d) => t + d.s[k], 0) / full.length : 0;
+  const labels = days.map(d => N <= 7 ? new Date(d.a).toLocaleDateString([], { weekday: 'short' }) : `${new Date(d.a).getMonth() + 1}/${new Date(d.a).getDate()}`);
+  const pr = Math.min(N, 14);
+  return `
+  <header class="hero"><div><p class="eyebrow">Patterns, gently</p><h1>Trends</h1></div>
+    <div class="btn-row"><div class="seg">${[7, 14, 30].map(n => `<button class="${N === n ? 'on' : ''}" onclick="S.range=${n};render()">${n} days</button>`).join('')}</div><button class="btn" onclick="printReport()">🖨️ Doctor summary</button></div></header>
+  <div class="card">
+    <div class="card-h"><h2>Daily averages</h2><span class="muted small">${full.length ? `over ${full.length} full day${full.length > 1 ? 's' : ''}` : 'need a full day of logs'}</span></div>
+    <div class="stats">
+      ${stat('Feeds', round(avg('feeds'), 1), 'per day')}${stat('Sleep', hm(avg('sleep')), 'per day')}
+      ${stat('Wet', round(avg('wet'), 1), 'diapers / day')}${stat('Dirty', round(avg('dirty'), 1), 'diapers / day')}
+      ${stat('Bottle', fmtVol(avg('bottle')), 'per day')}${stat('Nursing', hm(avg('breast')), 'per day')}${stat('Tummy time', hm(avg('tummy')), 'per day')}
+    </div>
+  </div>
+  <div class="card"><div class="card-h"><h2>Sleep & feeding rhythm</h2><div class="legend"><span><i style="background:#B8ABDA"></i>Sleep</span><span><i style="background:#E7A98A;border-radius:50%"></i>Feed</span><span><i style="background:#9CC1D0;border-radius:50%"></i>Diaper</span><span><i style="background:#8FAE74"></i>Tummy</span></div></div>${patternSVG(pr)}</div>
+  <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:18px">
+    <div class="card" style="margin:0"><div class="card-h"><h2>Sleep hours</h2></div>${bars(labels, [{ v: days.map(d => round(d.s.sleep / 60, 1)), c: '#B8ABDA' }], v => v + 'h')}</div>
+    <div class="card" style="margin:0"><div class="card-h"><h2>Feeds</h2></div>${bars(labels, [{ v: days.map(d => d.s.feeds), c: '#E7A98A' }])}</div>
+    <div class="card" style="margin:0"><div class="card-h"><h2>Diapers</h2><div class="legend"><span><i style="background:#9CC1D0"></i>Wet</span><span><i style="background:#D3B271"></i>Dirty</span></div></div>${bars(labels, [{ v: days.map(d => d.s.wet), c: '#9CC1D0' }, { v: days.map(d => d.s.dirty), c: '#D3B271' }])}</div>
+    <div class="card" style="margin:0"><div class="card-h"><h2>Milk (${volU()})</h2><div class="legend"><span><i style="background:#8FAE74"></i>Bottle</span><span><i style="background:#E9B8AA"></i>Pumped</span></div></div>${bars(labels, [{ v: days.map(d => +outVol(d.s.bottle) || 0), c: '#8FAE74' }, { v: days.map(d => +outVol(d.s.pump) || 0), c: '#E9B8AA' }])}</div>
+    <div class="card" style="margin:0;grid-column:1/-1"><div class="card-h"><h2>🐢 Tummy time (minutes)</h2><div class="legend"><span><i style="background:#8FAE74"></i>Tummy time</span><span><i style="background:none;border-top:2px dashed #C98B6B;border-radius:0;height:0;width:14px"></i>Today’s goal (${tummyGoal()}m)</span></div></div>${bars(labels, [{ v: days.map(d => Math.round(d.s.tummy)), c: '#8FAE74' }], v => v, tummyGoal(), 780)}</div>
+  </div>`;
+};
+function patternSVG(n) {
+  const W = 760, rowH = 30, top = 28, left = 74, right = 10, H = top + n * rowH + 6;
+  const x = ms => left + (W - left - right) * ms / 864e5;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="24-hour sleep and feeding pattern">`;
+  for (let h = 0; h <= 24; h += 3) { const X = x(h * 36e5); s += `<line class="gl" x1="${X}" x2="${X}" y1="${top - 6}" y2="${H - 4}"/>`; if (h % 6 === 0) s += `<text class="ax" x="${X}" y="${top - 12}" text-anchor="middle">${['12a', '6a', '12p', '6p', '12a'][h / 6]}</text>`; }
+  for (let i = 0; i < n; i++) {
+    const a = dayStart(i), b = dayStart(i - 1), y = top + i * rowH, len = b - a;
+    s += `<text class="ax" x="${left - 10}" y="${y + rowH / 2 + 4}" text-anchor="end">${i === 0 ? 'Today' : new Date(a).toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</text><rect class="lane" x="${left}" y="${y + 3}" width="${W - left - right}" height="${rowH - 6}" rx="9"/>`;
+    const sc = ms => x((ms - a) / len * 864e5);
+    const sleeps = L().filter(r => r.Type === 'Sleep').map(r => [T(r.Start), r.End ? T(r.End) : now()]);
+    if (S.timers.sleep) sleeps.push([T(S.timers.sleep.startedAt), now()]);
+    sleeps.forEach(([st, en]) => { const p = Math.max(st, a), q = Math.min(en, b); if (q > p) s += `<rect x="${sc(p)}" y="${y + 6}" width="${Math.max(2, sc(q) - sc(p))}" height="${rowH - 12}" rx="6" fill="#B8ABDA"/>`; });
+    L().forEach(r => { const t = T(r.Start); if (t < a || t >= b) return;
+      if (r.Type === 'Feed') s += `<circle cx="${sc(t)}" cy="${y + rowH / 2}" r="5" fill="#E7A98A" stroke="#fff" stroke-width="1.5"/>`;
+      if (r.Type === 'Diaper') s += `<circle cx="${sc(t)}" cy="${y + rowH - 6}" r="2.6" fill="#9CC1D0"/>`;
+      if (r.Type === 'Tummy') s += `<rect x="${sc(t)}" y="${y + 3}" width="${Math.max(3, sc(t + (+r.Minutes || 1) * 6e4) - sc(t))}" height="5" rx="2.5" fill="#8FAE74"/>`; });
+  }
+  return s + '</svg>';
+}
+function bars(labels, series, fmt = v => v, goal, W = 380) {
+  const H = 200, pl = 30, pr = 6, pt = 18, pb = 26, n = labels.length;
+  const max = Math.max(1, goal || 0, ...series.flatMap(s => s.v)) * 1.15;
+  const gw = (W - pl - pr) / n, bw = Math.min(22, gw * .74 / series.length);
+  const y = v => H - pb - (H - pt - pb) * v / max;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}">`;
+  [0, .5, 1].forEach(f => { const v = max / 1.15 * f; s += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${pl - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(round(v, v < 10 ? 1 : 0))}</text>`; });
+  if (goal) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(goal)}" y2="${y(goal)}" stroke="#C98B6B" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  const every = Math.ceil(n / 8);
+  labels.forEach((lab, i) => {
+    const x0 = pl + gw * i + gw / 2 - bw * series.length / 2;
+    series.forEach((se, j) => { const v = se.v[i] || 0, h = H - pb - y(v);
+      if (v) s += `<rect x="${x0 + j * bw + 1}" y="${y(v)}" width="${bw - 2}" height="${h}" rx="${Math.min(6, (bw - 2) / 2)}" fill="${se.c}"/>`;
+      if (v && n <= 7) s += `<text class="val" x="${x0 + j * bw + bw / 2}" y="${y(v) - 4}" text-anchor="middle">${v}</text>`; });
+    if (i % every === 0 || i === n - 1) s += `<text class="ax" x="${pl + gw * i + gw / 2}" y="${H - 8}" text-anchor="middle">${lab}</text>`;
+  });
+  return s + '</svg>';
+}
+
+/* growth reference: WHO weight-for-age, kg, months 0–12 (approximate 3rd / 50th / 97th percentiles) */
+const WHO = {
+  boy:  { p3: [2.5, 3.4, 4.4, 5.1, 5.6, 6.1, 6.4, 6.7, 7.0, 7.2, 7.5, 7.7, 7.8], p50: [3.3, 4.5, 5.6, 6.4, 7.0, 7.5, 7.9, 8.3, 8.6, 8.9, 9.2, 9.4, 9.6], p97: [4.3, 5.8, 7.1, 8.0, 8.7, 9.3, 9.8, 10.3, 10.7, 11.0, 11.4, 11.7, 12.0] },
+  girl: { p3: [2.4, 3.2, 4.0, 4.6, 5.1, 5.5, 5.8, 6.1, 6.3, 6.6, 6.8, 7.0, 7.1], p50: [3.2, 4.2, 5.1, 5.8, 6.4, 6.9, 7.3, 7.6, 7.9, 8.2, 8.5, 8.7, 8.9], p97: [4.2, 5.5, 6.6, 7.5, 8.2, 8.8, 9.3, 9.8, 10.2, 10.5, 10.9, 11.2, 11.5] },
+};
+const interp = (arr, m) => { const i = Math.max(0, Math.min(11.999, m)), f = Math.floor(i); return arr[f] + (arr[f + 1] - arr[f]) * (i - f); };
+
+VIEWS.growth = () => {
+  const g = sorted(S.data.Growth), withW = g.filter(r => +r.WeightKg);
+  const latest = withW[0], prev = withW[1], first = withW[withW.length - 1];
+  const lastL = g.find(r => +r.LengthCm), lastH = g.find(r => +r.HeadCm);
+  const sub = (cur, p) => p ? `${fmtWtDiff(cur.WeightKg - p.WeightKg)} since ${dateShort(when(p))}` : 'first weigh-in';
+  const pct = latest && first && first !== latest ? Math.round((latest.WeightKg / first.WeightKg - 1) * 100) : null;
+  return `
+  <header class="hero"><div><p class="eyebrow">Little by little</p><h1>Growth</h1></div><button class="btn primary" onclick="openForm('growth')">+ Add measurement</button></header>
+  <div class="card"><div class="stats">
+    ${stat('Weight', latest ? fmtWt(latest.WeightKg) : '—', latest ? sub(latest, prev) : 'add a weigh-in')}
+    ${stat('Length', lastL ? `${outLen(lastL.LengthCm)} ${lenU()}` : '—', lastL ? dateShort(when(lastL)) : '')}
+    ${stat('Head', lastH ? `${outLen(lastH.HeadCm)} ${lenU()}` : '—', lastH ? dateShort(when(lastH)) : '')}
+    ${pct != null ? stat('vs first weight', (pct >= 0 ? '+' : '') + pct + '%', `since ${dateShort(when(first))}`) : ''}
+  </div></div>
+  <div class="card"><div class="card-h"><h2>Weight for age</h2><div class="legend"><span><i style="background:#DCE7CF"></i>WHO 3rd–97th</span><span><i style="background:#A9BF97"></i>50th</span><span><i style="background:#4F6B43;border-radius:50%"></i>${esc(set().name)}</span></div></div>
+    ${growthSVG(withW)}
+    <p class="muted small" style="margin:8px 0 0">Reference bands are approximate WHO ${set().sex === 'boy' ? 'boys' : 'girls'} weight-for-age (0–12 months). Your pediatrician’s chart is the one to go by.</p></div>
+  <div class="card"><div class="card-h"><h2>Measurements</h2></div>
+    ${g.length ? `<div class="list">${g.map(r => `<button class="entry" onclick="editRow('Growth','${r.ID}')"><span class="bubble" style="background:#E4EDD8">📏</span><span><b>${fmtWt(r.WeightKg)}</b><small>${[+r.LengthCm ? `Length ${outLen(r.LengthCm)} ${lenU()}` : '', +r.HeadCm ? `Head ${outLen(r.HeadCm)} ${lenU()}` : '', r.Notes].filter(Boolean).map(esc).join(' · ')}</small></span><span class="when">${dateShort(when(r))}</span></button>`).join('')}</div>` : emptyBox('🌱', 'No measurements yet.')}
+  </div>`;
+};
+function growthSVG(pts) {
+  const b = set().birth; if (!b) return emptyBox('🎂', 'Add a birthday in <a onclick="go(\'settings\')">Settings</a> to see the chart.');
+  const bt = new Date(b + 'T00:00').getTime(), ref = WHO[set().sex === 'boy' ? 'boy' : 'girl'];
+  const mo = t => (t - bt) / (30.4375 * 864e5);
+  const P = pts.map(r => ({ m: mo(when(r)), kg: +r.WeightKg })).filter(p => p.m >= -0.1).sort((a, c) => a.m - c.m);
+  const maxM = Math.min(12, Math.max(3, Math.ceil(Math.max(mo(now()), ...P.map(p => p.m), 0) + .5)));
+  const conv = kg => imp() ? kg * KG_LB : kg;
+  let lo = conv(interp(ref.p3, 0)) * .9, hi = conv(interp(ref.p97, maxM)) * 1.05;
+  P.forEach(p => { lo = Math.min(lo, conv(p.kg) * .95); hi = Math.max(hi, conv(p.kg) * 1.05); });
+  const W = 760, H = 300, pl = 44, pr = 46, pt = 14, pb = 30;
+  const X = m => pl + (W - pl - pr) * m / maxM, Y = v => H - pb - (H - pt - pb) * (v - lo) / (hi - lo);
+  const steps = 48, ms = [...Array(steps + 1)].map((_, i) => maxM * i / steps);
+  const line = arr => ms.map((m, i) => `${i ? 'L' : 'M'}${X(m).toFixed(1)},${Y(conv(interp(arr, m))).toFixed(1)}`).join('');
+  const band = ms.map((m, i) => `${i ? 'L' : 'M'}${X(m).toFixed(1)},${Y(conv(interp(ref.p97, m))).toFixed(1)}`).join('') + ms.slice().reverse().map(m => `L${X(m).toFixed(1)},${Y(conv(interp(ref.p3, m))).toFixed(1)}`).join('') + 'Z';
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight chart">`;
+  const unit = imp() ? 'lb' : 'kg', stepV = (hi - lo) > 12 ? 4 : (hi - lo) > 5 ? 2 : 1;
+  for (let v = Math.ceil(lo / stepV) * stepV; v <= hi; v += stepV) s += `<line class="gl" x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${pl - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (let m = 0; m <= maxM; m++) s += `<text class="ax" x="${X(m)}" y="${H - 8}" text-anchor="middle">${m === 0 ? 'birth' : m + 'm'}</text>`;
+  s += `<text class="ax" x="${pl - 8}" y="${pt - 2}" text-anchor="end">${unit}</text>`;
+  s += `<path d="${band}" fill="#DCE7CF" opacity=".75"/><path d="${line(ref.p50)}" fill="none" stroke="#A9BF97" stroke-width="2" stroke-dasharray="6 5"/>`;
+  [['97th', ref.p97], ['50th', ref.p50], ['3rd', ref.p3]].forEach(([l, a]) => s += `<text class="ax" x="${W - pr + 6}" y="${Y(conv(interp(a, maxM))) + 4}">${l}</text>`);
+  if (P.length) { s += `<path d="${P.map((p, i) => `${i ? 'L' : 'M'}${X(Math.max(0, p.m))},${Y(conv(p.kg))}`).join('')}" fill="none" stroke="#4F6B43" stroke-width="2.5" stroke-linejoin="round"/>`;
+    P.forEach(p => s += `<circle cx="${X(Math.max(0, p.m))}" cy="${Y(conv(p.kg))}" r="5.5" fill="#4F6B43" stroke="#fff" stroke-width="2"/>`); }
+  return s + '</svg>';
+}
+
+/* ---------- milestones: CDC "Learn the Signs. Act Early." checklists (keep order: keys use position) ---------- */
+const AREAS = { s: ['😊', 'Social & emotional'], l: ['🗣️', 'Talking & listening'], c: ['🧠', 'Thinking & learning'], m: ['💪', 'Movement'] };
+const CHECK = [
+  { age: 2, items: {
+    s: ['Calms down when spoken to or picked up', 'Looks at your face', 'Seems happy to see you when you walk up', 'Smiles when you talk to or smile at them'],
+    l: ['Makes sounds other than crying', 'Reacts to loud sounds'],
+    c: ['Watches you as you move', 'Looks at a toy for several seconds'],
+    m: ['Holds head up when on tummy', 'Moves both arms and both legs', 'Opens hands briefly'] } },
+  { age: 4, items: {
+    s: ['Smiles on their own to get your attention', 'Chuckles when you try to make them laugh', 'Looks at you, moves or makes sounds to get your attention'],
+    l: ['Coos (“oooo”, “aahh”)', 'Makes sounds back when you talk', 'Turns head toward your voice'],
+    c: ['Opens mouth when hungry and sees breast or bottle', 'Looks at their hands with interest'],
+    m: ['Holds head steady without support when held', 'Holds a toy you put in their hand', 'Swings an arm at toys', 'Brings hands to mouth', 'Pushes up onto elbows or forearms on tummy'] } },
+  { age: 6, items: {
+    s: ['Knows familiar people', 'Likes looking at self in a mirror', 'Laughs'],
+    l: ['Takes turns making sounds with you', 'Blows “raspberries”', 'Makes squealing noises'],
+    c: ['Puts things in mouth to explore them', 'Reaches to grab a toy they want', 'Closes lips to show they don’t want more food'],
+    m: ['Rolls from tummy to back', 'Pushes up with straight arms on tummy', 'Leans on hands to support self when sitting'] } },
+  { age: 9, items: {
+    s: ['Is shy, clingy or fearful around strangers', 'Shows several facial expressions', 'Looks when you call their name', 'Reacts when you leave', 'Smiles or laughs at peek-a-boo'],
+    l: ['Makes sounds like “mamamama” and “babababa”', 'Lifts arms up to be picked up'],
+    c: ['Looks for things dropped out of sight', 'Bangs two things together'],
+    m: ['Gets to a sitting position alone', 'Moves things from one hand to the other', 'Uses fingers to “rake” food toward self', 'Sits without support'] } },
+  { age: 12, items: {
+    s: ['Plays games like pat-a-cake'],
+    l: ['Waves “bye-bye”', 'Calls a parent “mama”, “dada” or another special name', 'Understands “no” (pauses or stops)'],
+    c: ['Puts something in a container', 'Looks for things they see you hide'],
+    m: ['Pulls up to stand', 'Walks holding on to furniture', 'Drinks from a cup without a lid as you hold it', 'Picks things up between thumb and pointer finger'] } },
+];
+const FIRSTS = [['🛁', 'First bath'], ['🎀', 'Umbilical cord stump fell off'], ['⚖️', 'Back to birth weight'], ['🌳', 'First walk outside'], ['😊', 'First real smile'],
+  ['🐢', 'Lifted head during tummy time'], ['😂', 'First laugh'], ['🌙', 'First 5-hour sleep stretch'], ['🔄', 'First roll over'], ['🥄', 'First taste of food'],
+  ['🦷', 'First tooth'], ['🪑', 'Sat up alone'], ['🐾', 'First crawl'], ['💬', 'First word'], ['👣', 'First steps']];
+const msLabel = age => age === 12 ? '1 year' : age + ' months';
+const msItems = age => Object.entries(CHECK.find(c => c.age === age).items).flatMap(([a, list]) => list.map((t, i) => ({ key: `m${age}${a}${i}`, a, t, age })));
+const msAll = () => CHECK.flatMap(c => msItems(c.age));
+const msDone = key => S.data.Milestones.find(r => r.Key === key);
+function msBucket() { const d = ageDays(); if (d == null) return 2; const m = d / 30.4375; return (CHECK.find(c => m < c.age + .5) || CHECK[CHECK.length - 1]).age; }
+function msRow(i) {
+  const r = msDone(i.key);
+  return `<button class="ms-item ${r ? 'done' : ''}" onclick="msTap('${i.key}')"><span class="check">${r ? '✓' : ''}</span><span>${esc(i.t)}${r ? `<small>${dateShort(when(r))}${ageAt(when(r)) ? ' · at ' + ageAt(when(r)) : ''}</small>` : ''}</span><span>${r ? '🌟' : `<span class="muted small">${AREAS[i.a][0]}</span>`}</span></button>`;
+}
+function msTap(key) { const r = msDone(key); if (r) return editRow('Milestones', r.ID); const i = msAll().find(x => x.key === key); openForm('milestones', { preset: { Key: key, Title: i.t, Category: AREAS[i.a][1] } }); }
+function firstTap(n) { openForm('milestones', { preset: { Title: FIRSTS[n][1], Category: 'First' } }); }
+function memEmoji(r) { if (r.Category === 'Sign language') return '👋'; const f = FIRSTS.find(x => x[1] === r.Title); if (f) return f[0]; const a = Object.values(AREAS).find(x => x[1] === r.Category); return a ? a[0] : '🌟'; }
+VIEWS.milestones = () => {
+  const cur = msBucket(), sel = S.msAge || cur, items = msItems(sel), done = items.filter(i => msDone(i.key)).length;
+  const ms = S.data.Milestones;
+  const mem = sorted([...ms.map(r => ({ r, sheet: 'Milestones', t: when(r), title: r.Title, notes: r.Notes })),
+    ...L().filter(r => r.Type === 'Note' && r.Detail === 'Milestone').map(r => ({ r, sheet: 'Log', t: when(r), title: r.Notes, notes: '' }))].map(x => ({ ...x, Date: iso(x.t) })));
+  const left = FIRSTS.map((f, n) => [f, n]).filter(([f]) => !ms.some(r => r.Title === f[1]));
+  return `
+  <header class="hero"><div><p class="eyebrow">Growing every day</p><h1>Milestones</h1><p class="muted" style="font-weight:700">${ageText() ? esc(set().name) + ' is ' + ageText() : '<a onclick="go(\'settings\')">Add a birthday to see the right checklist →</a>'}</p></div><button class="btn primary" onclick="openForm('milestones')">+ Save a moment</button></header>
+  <div class="card">
+    <div class="card-h"><h2>Checklist</h2><div class="seg">${CHECK.map(c => `<button class="${sel === c.age ? 'on' : ''}" onclick="S.msAge=${c.age};render()">${c.age === 12 ? '1 yr' : c.age + ' mo'}${c.age === cur ? ' ●' : ''}</button>`).join('')}</div></div>
+    <p class="muted" style="margin:-4px 0 10px;font-weight:600">Things most babies do by ${msLabel(sel)}. Tap one when you see it, and it’s saved with the date.</p>
+    <div class="prog"><b>${done} of ${items.length}</b><div class="bar"><i style="width:${done / items.length * 100}%"></i></div></div>
+    ${Object.keys(AREAS).map(a => `<div class="area-h">${AREAS[a][0]} ${AREAS[a][1]}</div>${items.filter(i => i.a === a).map(msRow).join('')}`).join('')}
+    <p class="small muted" style="margin:16px 0 0">From the CDC’s “Learn the Signs. Act Early.” checklists. Every baby grows at their own pace. If something worries you, or your baby stops doing something they used to do, talk to your pediatrician and don’t wait. Was your baby born early? Ask the doctor about using adjusted age.</p>
+  </div>
+  <div class="card"><div class="card-h"><h2>🎈 Firsts</h2><span class="muted small">Tap to save the date</span></div>
+    <div class="chips">${left.map(([f, n]) => `<button class="chip" onclick="firstTap(${n})">${f[0]} ${esc(f[1])}</button>`).join('')}<button class="chip" onclick="openForm('milestones')">✏️ Something else…</button></div></div>
+  <div class="card"><div class="card-h"><h2>📖 Memory book</h2><span class="muted small">${mem.length} moment${mem.length === 1 ? '' : 's'}</span></div>
+    ${mem.length ? `<div class="list">${mem.map(x => `<button class="entry" onclick="editRow('${x.sheet}','${x.r.ID}')"><span class="bubble" style="background:#FFF1C9">${x.sheet === 'Log' ? '⭐' : memEmoji(x.r)}</span><span><b>${esc(x.title)}</b><small>${esc([ageAt(x.t) ? 'at ' + ageAt(x.t) : '', x.notes].filter(Boolean).join(' · '))}</small></span><span class="when">${dateShort(x.t)}<small class="muted">${new Date(x.t).getFullYear()}</small></span></button>`).join('')}</div>` : emptyBox('📖', 'Firsts and milestones you save will collect here.')}
+  </div>`;
+};
+
+/* ---------- baby signs (ASL). Drawings are simplified: each hand is a shape that moves along keyframes ---------- */
+const RM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+const SK = 'fill="#F7DCC8" stroke="#C99A7C" stroke-width="1.8" stroke-linejoin="round"';
+const fing = (x, y, len, a, w = 7) => `<rect x="${-w / 2}" y="${-len}" width="${w}" height="${len + 4}" rx="${w / 2}" transform="translate(${x} ${y}) rotate(${a})" ${SK}/>`;
+const palm = `<rect x="-12" y="-10" width="24" height="22" rx="9" ${SK}/>`;
+const knuck = `<path d="M-8 -6v3M-2 -7v3M4 -7v3" stroke="#C99A7C" stroke-width="1.4" stroke-linecap="round"/>`;
+const fistBase = palm + `<rect x="-13" y="-1" width="15" height="7" rx="3.5" ${SK}/>` + knuck;
+const HAND = {
+  open: fing(-9, -6, 16, -14) + fing(-3, -8, 19, -4) + fing(3, -8, 19, 4) + fing(9, -6, 15, 14) + fing(-11, 4, 13, -62) + palm,
+  flat: fing(-12, 4, 11, -50) + `<rect x="-12" y="-28" width="24" height="40" rx="11" ${SK}/><path d="M-6 -26v10M0 -27v10M6 -26v10" stroke="#C99A7C" stroke-width="1.3" stroke-linecap="round"/>`,
+  fist: fistBase,
+  point: fing(-6, -8, 18, 0) + fistBase,
+  thumb: fing(-11, -4, 15, -8) + palm + knuck,
+  W: fing(-7, -8, 17, -10) + fing(0, -9, 18, 0) + fing(7, -8, 17, 10) + fistBase,
+  H: fing(-4, -8, 18, -3) + fing(4, -8, 18, 3) + fistBase,
+  Y: fing(-11, 2, 14, -70) + fing(9, -6, 14, 30) + palm + knuck,
+  ILY: fing(-11, 2, 14, -72) + fing(-6, -8, 18, -6) + fing(9, -6, 14, 26) + palm + knuck,
+  flatO: `<path d="M0 -25C9 -21 13 -7 12 4C11 13 -11 13 -12 4C-13 -7 -9 -21 0 -25Z" ${SK}/><path d="M0 -24v12M-5 -20l2 9M5 -20l-2 9" stroke="#C99A7C" stroke-width="1.3" stroke-linecap="round"/>`,
+  C: `<path d="M9 -15C-12 -19 -16 15 9 15" fill="none" stroke="#C99A7C" stroke-width="12" stroke-linecap="round"/><path d="M9 -15C-12 -19 -16 15 9 15" fill="none" stroke="#F7DCC8" stroke-width="8.5" stroke-linecap="round"/>`,
+  pinch: fing(-1, -8, 17, -6) + fing(5, -8, 17, 3) + fing(10, -6, 14, 14) + palm + `<circle cx="-10" cy="-9" r="5.5" fill="none" stroke="#C99A7C" stroke-width="5"/><circle cx="-10" cy="-9" r="5.5" fill="none" stroke="#F7DCC8" stroke-width="2.6"/>`,
+};
+const SIGN_BODY = `<rect width="200" height="200" rx="26" fill="#EEF3E6"/><circle cx="34" cy="34" r="3" fill="#DCE5CF"/><circle cx="170" cy="46" r="4" fill="#DCE5CF"/><circle cx="160" cy="24" r="2.5" fill="#DCE5CF"/>
+<path d="M36 200C38 152 62 128 100 128S162 152 164 200Z" fill="#9DBB82"/><path d="M84 128q16 12 32 0" fill="none" stroke="#7E9B6A" stroke-width="3" stroke-linecap="round"/>
+<circle cx="100" cy="72" r="40" fill="#FBEBDD" stroke="#E5CDB6" stroke-width="2"/><path d="M100 33c0-10 7-17 17-17-1 10-7 17-17 17z" fill="#5E7F4B"/>
+<circle cx="86" cy="72" r="3.4" fill="#4A3F35"/><circle cx="114" cy="72" r="3.4" fill="#4A3F35"/><ellipse cx="78" cy="84" rx="6" ry="4" fill="#F2B8A8" opacity=".7"/><ellipse cx="122" cy="84" rx="6" ry="4" fill="#F2B8A8" opacity=".7"/>
+<path d="M94 89q6 5 12 0" fill="none" stroke="#4A3F35" stroke-width="2.2" stroke-linecap="round"/>`;
+function signSVG(sg) {
+  const dur = (sg.dur || 1.6) + 's';
+  const kt = n => [...Array(n)].map((_, i) => +(i / (n - 1)).toFixed(3)).join(';');
+  const anim = (type, vals, smooth) => vals.length < 2 || RM ? '' : `<animateTransform attributeName="transform" type="${type}" values="${vals.join(';')}" keyTimes="${kt(vals.length)}" dur="${dur}" repeatCount="indefinite"${smooth ? ` calcMode="spline" keySplines="${Array(vals.length - 1).fill('.45 0 .55 1').join(';')}"` : ''}/>`;
+  const hands = sg.hands.map(h => {
+    const p = h.p.map(x => x.join(' ')), r = (h.r || [0]).map(String), z = (h.z || [1]).map(String);
+    let shape;
+    if (h.sh && !RM) shape = [...new Set(h.sh)].map(k => `<g opacity="${h.sh[0] === k ? 1 : 0}"><animate attributeName="opacity" values="${h.sh.map(x => x === k ? 1 : 0).join(';')}" keyTimes="${kt(h.sh.length)}" dur="${dur}" repeatCount="indefinite" calcMode="discrete"/>${HAND[k]}</g>`).join('');
+    else shape = HAND[h.sh ? h.sh[0] : h.s];
+    return `<g transform="translate(${p[0]})">${anim('translate', p, !h.lin)}<g transform="rotate(${r[0]})">${anim('rotate', r, true)}<g transform="scale(${z[0]})">${anim('scale', z, true)}<g transform="scale(${h.m ? -1.12 : 1.12} 1.12)">${shape}</g></g></g></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 200 200" role="img" aria-label="${esc(sg.name)} sign">${SIGN_BODY}${hands}</svg>`;
+}
+const SIGN_CATS = ['Mealtime', 'Daily care', 'Family & love', 'Manners', 'Play & animals'];
+const SIGNS = [
+  { id: 'milk', name: 'Milk', cat: 'Mealtime', start: 1, dur: 1.3, when: 'Right before nursing or a bottle.',
+    steps: ['Hold one hand in front of you in a loose C shape, like holding a cup.', 'Squeeze it closed into a fist, then open it again, like milking a cow.', 'Repeat two or three times.'],
+    hands: [{ p: [[76, 150]], sh: ['C', 'fist', 'C', 'fist'] }] },
+  { id: 'more', name: 'More', cat: 'Mealtime', start: 1, dur: 1.4, when: 'More food, more bubbles, more tickles.',
+    steps: ['Shape both hands into a “flat O”: fingertips touching your thumb.', 'Bring the fingertips of both hands together in front of you.', 'Tap them together two or three times.'],
+    hands: [{ s: 'flatO', r: [90], p: [[60, 150], [76, 150], [60, 150], [76, 150], [60, 150]] }, { s: 'flatO', r: [-90], p: [[140, 150], [124, 150], [140, 150], [124, 150], [140, 150]] }] },
+  { id: 'eat', name: 'Eat', cat: 'Mealtime', start: 1, dur: 1.3, when: 'At every meal and snack.',
+    steps: ['Make a “flat O” with one hand: fingertips touching your thumb.', 'Tap your fingertips to your lips a few times, like putting food in your mouth.'],
+    hands: [{ s: 'flatO', p: [[100, 130], [100, 116], [100, 130], [100, 116], [100, 130]] }] },
+  { id: 'all-done', name: 'All done', cat: 'Mealtime', start: 1, dur: 1.2, when: 'End of a meal, a bath or a game.',
+    steps: ['Hold both hands up, open, with palms facing you.', 'Twist your wrists so your palms turn out, then back.', 'Repeat a few times, like shaking something off your hands.'],
+    hands: [{ s: 'open', p: [[64, 150]], r: [15, -35, 15, -35, 15] }, { s: 'open', m: 1, p: [[136, 150]], r: [-15, 35, -15, 35, -15] }] },
+  { id: 'water', name: 'Water', cat: 'Mealtime', dur: 1.3, when: 'Offering sips once baby has started solids (around 6 months).',
+    steps: ['Make a “W” with one hand: pointer, middle and ring fingers up.', 'Tap your pointer finger against your chin twice.'],
+    hands: [{ s: 'W', p: [[100, 140], [100, 132], [100, 140], [100, 132], [100, 140]] }] },
+  { id: 'sleep', name: 'Sleep', cat: 'Daily care', start: 1, dur: 2.2, when: 'Naptime and bedtime routines.',
+    steps: ['Hold an open hand in front of your face, fingers spread.', 'Draw it down over your face, closing your fingertips together as you reach your chin.', 'Close your eyes for a moment, like falling asleep.'],
+    hands: [{ p: [[100, 70], [100, 70], [100, 122], [100, 122], [100, 70]], sh: ['open', 'open', 'flatO', 'flatO', 'open'] }] },
+  { id: 'bath', name: 'Bath', cat: 'Daily care', dur: 1.2, when: 'Bath time, and while the water is running.',
+    steps: ['Make two fists, thumbs resting along the side.', 'Rub them up and down on your chest, like scrubbing.'],
+    hands: [{ s: 'fist', p: [[84, 142], [84, 164], [84, 142]] }, { s: 'fist', m: 1, p: [[116, 164], [116, 142], [116, 164]] }] },
+  { id: 'diaper', name: 'Diaper', cat: 'Daily care', dur: 1.2, when: 'Every diaper change.',
+    steps: ['Put both hands at your hips.', 'Hold out your pointer and middle fingers, then tap them down onto your thumbs a couple of times, like closing diaper tabs.'],
+    hands: [{ p: [[62, 182]], sh: ['H', 'fist', 'H', 'fist'] }, { p: [[138, 182]], m: 1, sh: ['H', 'fist', 'H', 'fist'] }] },
+  { id: 'help', name: 'Help', cat: 'Daily care', dur: 1.8, when: 'When baby is stuck, or reaching for something.',
+    steps: ['Make a thumbs-up with one hand.', 'Rest it on the flat, open palm of your other hand.', 'Lift both hands up together.'],
+    hands: [{ s: 'flat', r: [90], p: [[96, 180], [96, 180], [96, 154], [96, 154], [96, 180]] }, { s: 'thumb', p: [[100, 160], [100, 160], [100, 134], [100, 134], [100, 160]] }] },
+  { id: 'hurt', name: 'Hurt', cat: 'Daily care', dur: 1.2, when: 'Bumps, teething, shots. Sign it near the spot that hurts.',
+    steps: ['Point both pointer fingers toward each other.', 'Jab them toward each other a couple of times, with a little twist.'],
+    hands: [{ s: 'point', r: [90, 70, 90, 70, 90], p: [[66, 150], [76, 150], [66, 150], [76, 150], [66, 150]] }, { s: 'point', r: [-90, -70, -90, -70, -90], p: [[134, 150], [124, 150], [134, 150], [124, 150], [134, 150]] }] },
+  { id: 'mommy', name: 'Mommy', cat: 'Family & love', start: 1, dur: 1.3, when: 'When Mom walks in, or looking at photos.',
+    steps: ['Spread all five fingers of one hand.', 'Tap your thumb on your chin twice.'],
+    hands: [{ s: 'open', p: [[132, 114], [124, 114], [132, 114], [124, 114], [132, 114]] }] },
+  { id: 'daddy', name: 'Daddy', cat: 'Family & love', dur: 1.3, when: 'When Dad walks in, or looking at photos.',
+    steps: ['Spread all five fingers of one hand.', 'Tap your thumb on your forehead twice.'],
+    hands: [{ s: 'open', p: [[132, 52], [124, 52], [132, 52], [124, 52], [132, 52]] }] },
+  { id: 'love', name: 'I love you', cat: 'Family & love', dur: 1.6, when: 'Anytime. Babies love seeing this one.',
+    steps: ['Hold up your thumb, pointer finger and pinky. Fold the other two fingers down.', 'Face your palm toward baby and give it a little wiggle.'],
+    hands: [{ s: 'ILY', p: [[132, 142]], r: [-10, 10, -10] }] },
+  { id: 'please', name: 'Please', cat: 'Manners', dur: 1.8, when: 'Model it when you ask baby for something.',
+    steps: ['Place one flat hand on your chest.', 'Rub it in a slow circle.'],
+    hands: [{ s: 'flat', lin: 1, p: [[100, 156], [112, 166], [100, 176], [88, 166], [100, 156]] }] },
+  { id: 'thanks', name: 'Thank you', cat: 'Manners', dur: 1.8, when: 'When someone hands baby something.',
+    steps: ['Touch the fingertips of a flat hand to your chin.', 'Move your hand forward and down, toward the person you’re thanking.'],
+    hands: [{ s: 'flat', p: [[100, 138], [100, 138], [122, 166], [122, 166], [100, 138]], z: [1, 1, 1.22, 1.22, 1] }] },
+  { id: 'play', name: 'Play', cat: 'Play & animals', dur: 1.1, when: 'Floor time, toys and games.',
+    steps: ['Make a “Y” with both hands: thumb and pinky out, the other fingers folded.', 'Shake them by twisting your wrists back and forth.'],
+    hands: [{ s: 'Y', p: [[66, 158]], r: [-25, 25, -25, 25, -25] }, { s: 'Y', m: 1, p: [[134, 158]], r: [25, -25, 25, -25, 25] }] },
+  { id: 'book', name: 'Book', cat: 'Play & animals', dur: 2, when: 'Story time and bedtime books.',
+    steps: ['Press your palms together, like a closed book.', 'Open them out to the sides with your pinkies staying close, like opening a book.'],
+    hands: [{ s: 'flat', p: [[94, 158], [94, 158], [78, 162], [78, 162], [94, 158]], r: [0, 0, -45, -45, 0] }, { s: 'flat', m: 1, p: [[106, 158], [106, 158], [122, 162], [122, 162], [106, 158]], r: [0, 0, 45, 45, 0] }] },
+  { id: 'ball', name: 'Ball', cat: 'Play & animals', dur: 1.3, when: 'Rolling or tossing a ball.',
+    steps: ['Curve both hands like you’re holding a ball.', 'Tap the fingertips of both hands together a couple of times.'],
+    hands: [{ s: 'C', p: [[78, 152], [86, 152], [78, 152], [86, 152], [78, 152]] }, { s: 'C', m: 1, p: [[122, 152], [114, 152], [122, 152], [114, 152], [122, 152]] }] },
+  { id: 'up', name: 'Up', cat: 'Play & animals', dur: 1.4, when: 'Before you pick baby up, or going upstairs.',
+    steps: ['Point your pointer finger up.', 'Move your hand upward.'],
+    hands: [{ s: 'point', p: [[132, 168], [132, 168], [132, 122], [132, 122]] }] },
+  { id: 'dog', name: 'Dog', cat: 'Play & animals', dur: 1.2, when: 'Seeing a dog, or reading animal books.',
+    steps: ['Pat your leg with a flat hand, like calling a dog over.', 'Add a finger snap if you like.'],
+    hands: [{ s: 'flat', p: [[146, 168], [146, 184], [146, 168], [146, 184], [146, 168]] }] },
+  { id: 'cat', name: 'Cat', cat: 'Play & animals', dur: 1.4, when: 'Seeing a cat, or reading animal books.',
+    steps: ['Touch your thumb and pointer finger together near your cheek, other fingers up.', 'Pull your hand out to the side a couple of times, like stroking whiskers.'],
+    hands: [{ s: 'pinch', p: [[136, 94], [158, 94], [136, 94], [158, 94], [136, 94]] }, { s: 'pinch', m: 1, p: [[64, 94], [42, 94], [64, 94], [42, 94], [64, 94]] }] },
+];
+const signDone = id => S.data.Milestones.find(r => r.Key === 'sign-' + id);
+const practicing = () => (set().signs || []).filter(id => SIGNS.some(s => s.id === id));
+function signCard(sg) {
+  const d = signDone(sg.id), p = practicing().includes(sg.id);
+  return `<button class="sign" onclick="openSign('${sg.id}')">${signSVG(sg)}${d ? '<span class="badge">🎉 signs it</span>' : p ? '<span class="badge">⭐ practicing</span>' : sg.start ? '<span class="badge soft">good first sign</span>' : ''}<b>${esc(sg.name)}</b><small>${esc(sg.cat)}</small></button>`;
+}
+function openSign(id) {
+  const sg = SIGNS.find(s => s.id === id), d = signDone(id), p = practicing().includes(id);
+  showSheet(`<div class="sheet-h"><span class="bubble big" style="background:var(--matcha-mist)">👋</span><h2>${esc(sg.name)}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="sign-detail"><div class="sign-big">${signSVG(sg)}</div><div>
+      <h3>How to sign it</h3><ol class="steps">${sg.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+      <p style="margin:0 0 8px"><b>When to use it:</b> ${esc(sg.when)}</p>
+      <p class="small muted" style="margin:0">Say the word out loud each time you sign it. Any wobbly try from baby counts!</p>
+      ${d ? `<p style="margin:12px 0 0;font-weight:800;color:var(--matcha-deep)">🎉 First signed ${dateShort(when(d))}${ageAt(when(d)) ? ' · at ' + ageAt(when(d)) : ''}</p>` : ''}
+    </div></div>
+    <div class="sheet-actions"><button class="btn ghost" onclick="togglePractice('${id}')">${p ? '✓ Practicing · remove' : '⭐ Add to practice list'}</button><span class="grow"></span>
+      ${d ? `<button class="btn" onclick="editRow('Milestones','${d.ID}')">Edit memory</button>` : `<button class="btn primary" onclick="signedIt('${id}')">🎉 Baby signed it!</button>`}</div>`, 'sign');
+}
+function togglePractice(id) {
+  const cur = practicing(), on = cur.includes(id), next = on ? cur.filter(x => x !== id) : [...cur, id];
+  S.settings = Object.assign({}, set(), { signs: next }); sync(api('saveSettings', S.settings));
+  toast(on ? 'Removed from practice list' : `⭐ “${SIGNS.find(s => s.id === id).name}” added to practice list`); openSign(id);
+}
+function signedIt(id) { const sg = SIGNS.find(s => s.id === id); openForm('milestones', { preset: { Key: 'sign-' + id, Title: `First sign: “${sg.name}”`, Category: 'Sign language' } }); }
+VIEWS.signs = () => {
+  const d = ageDays(), cat = S.signCat || 'All', prac = practicing().map(id => SIGNS.find(s => s.id === id));
+  const list = SIGNS.filter(s => cat === 'All' || (cat === 'First signs' ? s.start : s.cat === cat));
+  const uses = SIGNS.filter(s => signDone(s.id)).length;
+  const ageMsg = d == null ? 'Most families start showing signs around 6 months. Many babies sign back between 8 and 12 months.'
+    : d < 150 ? `${esc(set().name)} is ${ageText().replace(' old', '')}. Most families start showing signs around 6 months, and many babies sign back between 8 and 12 months. Signing to a little one now is fine practice for you. Just don’t expect signs back yet.`
+    : d < 365 ? `${esc(set().name)} is ${ageText().replace(' old', '')}. This is a lovely time to sign. Babies often understand signs before they make them, and many sign back between 8 and 12 months.`
+    : `${esc(set().name)} is ${ageText().replace(' old', '')}. Keep going! Signs often stick around even as first words arrive.`;
+  return `
+  <header class="hero"><div><p class="eyebrow">Talking before words</p><h1>Baby signs</h1><p class="muted" style="font-weight:700">Simple American Sign Language (ASL) signs for everyday moments.</p></div>${bowl(80)}</header>
+  <div class="grid2">
+    <div class="card note-card" style="margin:0"><h3>When to start 🌱</h3><p style="margin:6px 0 10px">${ageMsg}</p>
+      <ul class="steps" style="margin:0"><li>Say the word out loud every time you sign it.</li><li>Sign in the moment: “milk” as you start a feed, “all done” as the meal ends.</li><li>Start with 3 to 5 signs, and add more once baby catches on.</li><li>Babies’ first tries are wobbly. Any attempt counts!</li></ul></div>
+    <div class="card" style="margin:0"><div class="stats">${stat('Practicing', prac.length, 'signs')}${stat('Baby uses', uses, uses === 1 ? 'sign' : 'signs')}</div>
+      <p class="small muted" style="margin:12px 0 0">Tap a sign to see it move. ⭐ adds it to your practice list, which every caregiver sees. “Baby signed it!” saves the date to the memory book.</p></div>
+  </div>
+  ${prac.length ? `<div class="card section"><div class="card-h"><h2>⭐ Practicing now</h2></div><div class="sign-grid">${prac.map(signCard).join('')}</div></div>` : ''}
+  <div class="card section"><div class="card-h"><h2>All signs</h2></div>
+    <div class="filters">${['All', 'First signs', ...SIGN_CATS].map(c => `<button class="chip sm ${cat === c ? 'on' : ''}" onclick="S.signCat='${c}';render()">${c === 'First signs' ? '🌱 First signs' : c}</button>`).join('')}</div>
+    <div class="sign-grid" style="margin-top:12px">${list.map(signCard).join('')}</div>
+    <p class="small muted" style="margin:16px 0 0">The drawings are simplified. To see exact handshapes and motions, look a sign up in an ASL video dictionary such as Signing Savvy or Lifeprint.</p>
+  </div>`;
+};
+
+VIEWS.health = () => {
+  const h = sorted(S.data.Health);
+  const meds = {}; sorted(L()).filter(r => r.Type === 'Med' && when(r) >= now() - 30 * 864e5).forEach(r => { const k = r.Detail || 'Medicine'; (meds[k] = meds[k] || []).push(r); });
+  const temps = sorted(L()).filter(r => r.Type === 'Temp').slice(0, 5);
+  const sec = (kind, title) => { const list = h.filter(r => r.Kind === kind); return `<div class="card"><div class="card-h"><h2>${KIND[kind]} ${title}</h2><button class="btn sm ghost" onclick="openForm('health',{preset:{Kind:'${kind}'}})">+ Add</button></div>${list.length ? `<div class="list">${list.map(healthRow).join('')}</div>` : emptyBox('🍃', 'Nothing here yet.')}</div>`; };
+  const young = ageDays() != null && ageDays() < 90;
+  return `
+  <header class="hero"><div><p class="eyebrow">Doctor visits, vaccines & meds</p><h1>Health</h1></div><button class="btn" onclick="printReport()">🖨️ Doctor summary</button></header>
+  <div class="grid2">
+    <div class="card" style="margin:0"><div class="card-h"><h2>Coming up</h2></div>${upcomingList(8)}</div>
+    <div class="card" style="margin:0"><div class="card-h"><h2>💊 Medicines (30 days)</h2><button class="btn sm ghost" onclick="openForm('med')">+ Dose</button></div>
+      ${Object.keys(meds).length ? `<div class="list">${Object.entries(meds).map(([k, list]) => `<div class="entry" style="cursor:default"><span class="bubble" style="background:#D9E7EC">💊</span><span><b>${esc(k)}</b><small>Last: ${ago(when(list[0]))}${blank(list[0].Amount) ? '' : ` · ${list[0].Amount} ${esc(list[0].Unit || '')}`} · ${list.length} dose${list.length > 1 ? 's' : ''}</small></span><button class="btn sm" onclick="giveAgain('${list[0].ID}')">Give again</button></div>`).join('')}</div>` : emptyBox('💊', 'No medicines logged.')}
+    </div>
+  </div>
+  <div class="card section"><div class="card-h"><h2>🌡️ Recent temperatures</h2><button class="btn sm ghost" onclick="openForm('temp')">+ Temp</button></div>
+    ${young ? `<p class="small" style="margin:-6px 0 10px;color:var(--warn);font-weight:700">Under 3 months: a temperature of 100.4°F (38°C) or higher means call your pediatrician right away.</p>` : ''}
+    ${temps.length ? `<div class="list">${temps.map(entryRow).join('')}</div>` : emptyBox('🌡️', 'No temperatures logged.')}</div>
+  ${sec('Vaccine', 'Vaccines')}${sec('Visit', 'Doctor visits')}${sec('Appointment', 'Appointments')}${sec('Illness', 'Sick days')}`;
+};
+
+VIEWS.mama = () => {
+  const m = sorted(S.data.Mom), today = m.find(r => when(r) >= dayStart(0));
+  const last14 = []; for (let i = 13; i >= 0; i--) { const a = dayStart(i), r = m.find(x => when(x) >= a && when(x) < dayStart(i - 1) && x.Mood); last14.push({ a, r }); }
+  const recent = m.filter(r => when(r) >= dayStart(6));
+  const avg = k => { const v = recent.map(r => +r[k]).filter(x => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  const low = m.slice(0, 5).filter(r => +r.Mood && +r.Mood <= 2).length >= 3;
+  const heavy = today && /Heavy/.test(today.Bleeding || '');
+  return `
+  <header class="hero"><div><p class="eyebrow">You matter too</p><h1>Mama</h1><p class="muted" style="font-weight:700">Recovery, rest and a little kindness for yourself.</p></div>${bowl(80)}</header>
+  ${(low || heavy) ? `<div class="card warn-card" style="margin-bottom:18px"><h3>${heavy ? 'Heavy bleeding logged today' : 'It’s been a hard few days 💛'}</h3><p style="margin:6px 0 0">${heavy ? 'Soaking through a pad in an hour or passing large clots needs a call to your provider now.' : 'Low days are common after birth, and you don’t have to wait them out alone. Tell your provider, or call or text the National Maternal Mental Health Hotline at <b>1-833-852-6262</b> (24/7, free, in the US).'}</p></div>` : ''}
+  <div class="grid2">
+    <div class="card" style="margin:0">
+      <div class="card-h"><h2>Today’s check-in</h2>${today ? `<button class="btn sm ghost" onclick="editRow('Mom','${today.ID}')">Edit</button>` : ''}</div>
+      ${today && today.Mood ? `<div style="display:flex;gap:14px;align-items:center"><span style="font-size:54px">${MOODS[+today.Mood] || '🙂'}</span><div class="muted" style="font-weight:700">${[today.Pain !== '' && today.Pain != null ? `Pain ${today.Pain}/10` : '', today.Bleeding ? `Bleeding: ${today.Bleeding}` : '', today.SleepHrs ? `${today.SleepHrs}h sleep` : ''].filter(Boolean).map(esc).join('<br>')}</div></div>`
+        : `<p class="muted" style="margin-top:0">How are you feeling? It takes 20 seconds.</p><button class="btn primary" onclick="${today ? `editRow('Mom','${today.ID}')` : "openForm('mom')"}">🍵 Check in</button>`}
+      <div class="btn-row" style="margin-top:16px;align-items:center"><button class="btn" onclick="addWater()">💧 +1 glass of water</button><span class="muted" style="font-weight:800">${today && today.Water ? today.Water : 0} today</span></div>
+    </div>
+    <div class="card" style="margin:0"><div class="card-h"><h2>This week</h2></div><div class="stats">
+      ${stat('Mood', avg('Mood') ? MOODS[Math.round(avg('Mood'))] : '—', 'average')}${stat('Your sleep', avg('SleepHrs') ? round(avg('SleepHrs'), 1) + 'h' : '—', 'per night')}${stat('Pain', avg('Pain') ? round(avg('Pain'), 1) : '—', 'out of 10')}
+    </div></div>
+  </div>
+  <div class="card section"><div class="card-h"><h2>Mood, last 14 days</h2></div><div class="mood-strip">${last14.map(({ a, r }) => `<div>${r ? MOODS[+r.Mood] : '·'}<small>${new Date(a).getDate()}</small></div>`).join('')}</div></div>
+  <div class="card"><div class="card-h"><h2>Check-ins</h2><button class="btn sm ghost" onclick="openForm('mom')">+ Add</button></div>
+    ${m.length ? `<div class="list">${m.slice(0, 20).map(r => `<button class="entry" onclick="editRow('Mom','${r.ID}')"><span class="bubble" style="background:#F6EAD8">${MOODS[+r.Mood] || '🍵'}</span><span><b>${dayLabel(when(r))}</b><small>${esc([r.Pain !== '' && r.Pain != null ? `Pain ${r.Pain}/10` : '', r.Bleeding ? `Bleeding: ${r.Bleeding}` : '', r.Water ? `${r.Water} glasses water` : '', r.SleepHrs ? `${r.SleepHrs}h sleep` : '', r.Notes].filter(Boolean).join(' · '))}</small></span><span class="when">${clock(when(r))}</span></button>`).join('')}</div>` : emptyBox('🍵', 'No check-ins yet.')}
+  </div>
+  <div class="card note-card"><h3>When to call your provider</h3><p class="small" style="margin:6px 0 0">Soaking a pad in an hour or passing large clots · fever of 100.4°F (38°C) or more · a bad headache or vision changes · chest pain or trouble breathing · a red, swollen, painful leg · feeling hopeless or having thoughts of hurting yourself or your baby. For an emergency, call 911.</p></div>`;
+};
+
+VIEWS.settings = () => {
+  const st = set();
+  return `
+  <header class="hero"><div><p class="eyebrow">Make it yours</p><h1>Settings</h1></div></header>
+  <div class="card">
+    <div class="two"><div class="fld"><label>Baby’s name</label><input id="s_name" value="${esc(st.name)}"></div>
+    <div class="fld"><label>Birthday (or due date)</label><input id="s_birth" type="date" value="${esc(st.birth)}"></div></div>
+    <div class="fld"><label>Growth chart</label><div class="chips" id="s_sex">${[['girl', '👧 Girl'], ['boy', '👦 Boy']].map(([v, l]) => `<button type="button" class="chip ${st.sex === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div></div>
+    <div class="two"><div class="fld"><label>Units</label><div class="chips" id="s_units">${[['imperial', 'oz · lb · in'], ['metric', 'ml · kg · cm']].map(([v, l]) => `<button type="button" class="chip ${st.units === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div></div>
+    <div class="fld"><label>Temperature</label><div class="chips" id="s_temp">${['F', 'C'].map(v => `<button type="button" class="chip ${st.temp === v ? 'on' : ''}" data-v="${v}">°${v}</button>`).join('')}</div></div></div>
+    <div class="fld"><label>Daily tummy time goal (minutes)</label><input id="s_tg" type="number" inputmode="numeric" value="${esc(st.tummyGoal || '')}" placeholder="Leave blank to set by age (now ${tummyGoal()} min)">
+      <p class="small muted" style="margin:6px 0 0">If you leave this blank, the goal starts at 10 min a day and grows by age. The AAP suggests a few short sessions a day, working up to 15–30 minutes a day by 7 weeks. Tummy time is always awake and watched.</p></div>
+    <div class="fld"><label>Caregivers (comma separated)</label><input id="s_cg" value="${esc(st.caregivers.join(', '))}" placeholder="Mom, Dad, Grandma, Nanny"></div>
+    <button class="btn primary" onclick="saveSettingsForm()">Save settings</button>
+  </div>
+  <div class="card note-card"><h3>Sharing with your partner, family or nanny</h3>
+    <p class="small" style="margin:6px 0 0">Everyone opens the same app link and logs into one shared Google Sheet, so every device stays in sync and running timers show up for everyone. Each device chooses who it is under <b>Logging as</b> in the sidebar. On iPad: open the link in Safari → Share → <b>Add to Home Screen</b> to use it like an app.</p>
+    ${S.ssUrl ? `<p style="margin:12px 0 0"><a href="${esc(S.ssUrl)}" target="_blank">Open the Google Sheet ↗</a></p>` : ''}
+    ${IS_GAS ? '' : `<p class="small" style="margin:12px 0 0;color:var(--warn);font-weight:700">You’re in demo mode with sample data. Nothing is saved until the app runs from your Google Sheet.</p>`}
+  </div>`;
+};
+
+/* =========================================================
+   FORMS
+   ========================================================= */
+const DIAPER_COLORS = [
+  { v: 'Yellow', bg: '#F2D24B', fg: '#3D3300', tip: 'Normal. Very common for breastfed babies: bright to pale yellow and often loose.' },
+  { v: 'Mustard', bg: '#C9A227', fg: '#2E2400', tip: 'Normal. The classic breastfed poop: mustard yellow, loose and “seedy”.' },
+  { v: 'Green', bg: '#6E8F3C', fg: '#fff', tip: 'Usually normal. Common in the first week as meconium clears, with some formulas or iron drops, or after green foods.' },
+  { v: 'Brown', bg: '#7A5230', fg: '#fff', tip: 'Normal. Common for formula-fed babies, and for every baby once solids start.' },
+  { v: 'Black (meconium)', bg: '#2C2B22', fg: '#fff', tip: 'Normal in the first few days: sticky, tar-like meconium. If poop turns black again after that, call your pediatrician.' },
+  { v: 'Red / black ⚠️', bg: 'linear-gradient(90deg,#B3261E 50%,#1F1F1F 50%)', fg: '#fff', warn: 1, tip: 'Call your pediatrician. Red streaks can be blood, and black poop after the first few days can be digested blood. Sometimes the cause is minor, like a cracked nipple, but it should be checked.' },
+  { v: 'White / gray ⚠️', bg: 'linear-gradient(90deg,#FFFFFF 50%,#C4C4C4 50%)', fg: '#2E2E2E', warn: 1, tip: 'Call your pediatrician today. Pale, white, gray or chalky poop can mean bile isn’t flowing from the liver, and it should always be checked.' },
+];
+const FORMS = {
+  breast: { sheet: 'Log', e: '🤱', title: 'nursing', fields: () => [
+      { k: 'Start', l: 'Started', t: 'dt' }, { k: 'Left', l: 'Left side', t: 'num', u: 'min' }, { k: 'Right', l: 'Right side', t: 'num', u: 'min' },
+      { k: 'Tag', l: 'Ended on', t: 'chips', o: ['L', 'R'] }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    to: v => { const m = (+v.Left || 0) + (+v.Right || 0); return { Type: 'Feed', Detail: 'Breast', Start: v.Start, End: iso(T(v.Start) + m * 6e4), Minutes: m, Left: v.Left, Right: v.Right, Tag: v.Tag, Notes: v.Notes }; },
+    check: v => (+v.Left || 0) + (+v.Right || 0) > 0 ? '' : 'Add minutes for at least one side' },
+  bottle: { sheet: 'Log', e: '🍼', title: 'bottle', prefill: ['amt', 'Tag'], fields: () => [
+      { k: 'Start', l: 'Time', t: 'dt' }, { k: 'amt', l: 'Amount', t: 'num', u: volU(), step: imp() ? .5 : 10, req: 1 },
+      { k: 'Tag', l: 'Milk', t: 'chips', o: ['Breast milk', 'Formula', 'Mixed'] }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    to: v => ({ Type: 'Feed', Detail: 'Bottle', Start: v.Start, Amount: inMl(v.amt), Unit: 'ml', Tag: v.Tag, Notes: v.Notes }),
+    from: r => ({ ...r, amt: outVol(r.Amount) }) },
+  solids: { sheet: 'Log', e: '🥣', title: 'solids', fields: () => [
+      { k: 'Start', l: 'Time', t: 'dt' }, { k: 'Tag', l: 'Food', t: 'text', req: 1, list: prior('Feed', 'Tag', r => r.Detail === 'Solids'), ph: 'e.g. avocado' },
+      { k: 'Notes', l: 'How did it go? Any reaction?', t: 'area' }],
+    to: v => ({ Type: 'Feed', Detail: 'Solids', Start: v.Start, Tag: v.Tag, Notes: v.Notes }) },
+  pump: { sheet: 'Log', e: '🥛', title: 'pumping', prefill: ['Minutes'], fields: () => [
+      { k: 'Start', l: 'Time', t: 'dt' }, { k: 'pl', l: 'Left', t: 'num', u: volU(), step: imp() ? .5 : 10 }, { k: 'pr', l: 'Right', t: 'num', u: volU(), step: imp() ? .5 : 10 },
+      { k: 'Minutes', l: 'Duration', t: 'num', u: 'min' }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    to: v => ({ Type: 'Pump', Start: v.Start, Left: inMl(v.pl), Right: inMl(v.pr), Amount: round((+inMl(v.pl) || 0) + (+inMl(v.pr) || 0), 1), Unit: 'ml', Minutes: v.Minutes, Notes: v.Notes }),
+    from: r => ({ ...r, pl: outVol(r.Left), pr: outVol(r.Right) }),
+    check: v => (+v.pl || 0) + (+v.pr || 0) > 0 ? '' : 'Add an amount for at least one side' },
+  sleep: { sheet: 'Log', e: '🌙', title: 'sleep', fields: () => [
+      { k: 'Start', l: 'Fell asleep', t: 'dt' }, { k: 'End', l: 'Woke up', t: 'dt' },
+      { k: 'Tag', l: 'Where', t: 'chips', o: ['Crib', 'Bassinet', 'Contact nap', 'Carrier', 'Stroller', 'Car seat'] }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    defaults: () => ({ Start: iso(now() - 36e5), End: iso(now()) }),
+    to: v => ({ Type: 'Sleep', Detail: nightOrNap(v.Start), Start: v.Start, End: v.End, Minutes: Math.round((T(v.End) - T(v.Start)) / 6e4), Tag: v.Tag, Notes: v.Notes }),
+    check: v => !v.Start || !v.End ? 'Add both times' : T(v.End) <= T(v.Start) ? 'Wake-up time needs to be after the start' : '' },
+  diaper: { sheet: 'Log', e: '🧷', title: 'diaper', fields: () => [
+      { k: 'Start', l: 'Time', t: 'dt' }, { k: 'Detail', l: 'Type', t: 'chips', req: 1, o: [{ v: 'Wet', l: '💧 Wet' }, { v: 'Dirty', l: '💩 Dirty' }, { v: 'Both', l: '💧💩 Both' }, { v: 'Dry', l: '✨ Dry' }] },
+      { k: 'Tag', l: 'Color (if dirty)', t: 'chips', o: DIAPER_COLORS }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    to: v => ({ Type: 'Diaper', Start: v.Start, Detail: v.Detail, Tag: v.Tag, Notes: v.Notes }) },
+  med: { sheet: 'Log', e: '💊', title: 'medicine', prefill: ['Detail', 'Amount', 'Unit'], fields: () => [
+      { k: 'Start', l: 'Given at', t: 'dt' }, { k: 'Detail', l: 'Medicine', t: 'text', req: 1, list: prior('Med', 'Detail'), ph: 'e.g. Vitamin D drops' },
+      { k: 'Amount', l: 'Dose', t: 'num', step: .25 }, { k: 'Unit', l: 'Unit', t: 'chips', o: ['mL', 'mg', 'drops', 'tablet'] }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    to: v => ({ Type: 'Med', Start: v.Start, Detail: v.Detail, Amount: v.Amount, Unit: v.Unit, Notes: v.Notes }) },
+  temp: { sheet: 'Log', e: '🌡️', title: 'temperature', prefill: ['Tag'], fields: () => [
+      { k: 'Start', l: 'Time', t: 'dt' }, { k: 'amt', l: 'Temperature', t: 'num', u: tU(), step: .1, req: 1, ph: set().temp === 'C' ? '37.0' : '98.6' },
+      { k: 'Tag', l: 'Method', t: 'chips', o: ['Rectal', 'Armpit', 'Forehead', 'Ear', 'Oral'] }, { k: 'Notes', l: 'Notes', t: 'area' }],
+    to: v => ({ Type: 'Temp', Start: v.Start, Amount: inC(v.amt), Unit: '°C', Tag: v.Tag, Notes: v.Notes }),
+    from: r => ({ ...r, amt: outT(r.Amount) }) },
+  note: { sheet: 'Log', e: '📝', title: 'note', fields: () => [
+      { k: 'Start', l: 'Time', t: 'dt' }, { k: 'Detail', l: 'Kind', t: 'chips', o: [{ v: 'Note', l: '📝 Note' }, { v: 'Milestone', l: '⭐ Milestone' }, { v: 'Question', l: '❓ Ask the doctor' }] },
+      { k: 'Notes', l: 'What happened?', t: 'area', req: 1 }],
+    defaults: () => ({ Detail: 'Note' }),
+    to: v => ({ Type: 'Note', Start: v.Start, Detail: v.Detail || 'Note', Notes: v.Notes }) },
+  growth: { sheet: 'Growth', e: '📏', title: 'measurement', fields: () => [
+      { k: 'Date', l: 'Date', t: 'date' }, { k: 'WeightKg', l: 'Weight', t: 'wt' },
+      { k: 'LengthCm', l: 'Length', t: 'num', u: lenU(), step: imp() ? .25 : .5 }, { k: 'HeadCm', l: 'Head circumference', t: 'num', u: lenU(), step: imp() ? .25 : .5 },
+      { k: 'Notes', l: 'Notes', t: 'area', ph: 'e.g. at 2-week checkup' }],
+    to: v => ({ Date: iso(new Date(v.Date + 'T12:00').getTime()), WeightKg: v.WeightKg, LengthCm: inCm(v.LengthCm), HeadCm: inCm(v.HeadCm), Notes: v.Notes }),
+    from: r => ({ ...r, Date: toDateInput(T(r.Date)), LengthCm: outLen(r.LengthCm), HeadCm: outLen(r.HeadCm) }),
+    check: v => !v.Date ? 'Pick a date' : (v.WeightKg || v.LengthCm || v.HeadCm) ? '' : 'Add at least one measurement' },
+  health: { sheet: 'Health', e: '🩺', title: 'health record', fields: () => [
+      { k: 'Kind', l: 'Type', t: 'chips', req: 1, o: [{ v: 'Visit', l: '🩺 Visit' }, { v: 'Vaccine', l: '💉 Vaccine' }, { v: 'Appointment', l: '📅 Upcoming appt' }, { v: 'Illness', l: '🤒 Sick' }] },
+      { k: 'Title', l: 'Title', t: 'text', req: 1, ph: 'e.g. 1-month checkup, Hep B dose 2' }, { k: 'Date', l: 'Date & time', t: 'dt' },
+      { k: 'Provider', l: 'Doctor / clinic', t: 'text', list: prior('Health', 'Provider') }, { k: 'NextDue', l: 'Next dose / follow-up due (adds a reminder)', t: 'date' },
+      { k: 'Notes', l: 'Notes', t: 'area' }],
+    defaults: () => ({ Kind: 'Visit' }),
+    to: v => ({ Kind: v.Kind, Title: v.Title, Date: v.Date, Provider: v.Provider, NextDue: v.NextDue ? iso(new Date(v.NextDue + 'T12:00').getTime()) : '', Notes: v.Notes }),
+    from: r => ({ ...r, NextDue: r.NextDue ? toDateInput(T(r.NextDue)) : '' }) },
+  tummy: { sheet: 'Log', e: '🐢', title: 'tummy time', prefill: ['Tag'], fields: () => [
+      { k: 'Start', l: 'Started', t: 'dt' }, { k: 'Minutes', l: 'How long', t: 'num', u: 'min', req: 1 },
+      { k: 'Tag', l: 'Where', t: 'chips', o: ['Floor mat', 'On a grown-up’s chest', 'Across a lap', 'Over a rolled towel'] },
+      { k: 'Detail', l: 'How it went', t: 'chips', o: [{ v: 'Happy', l: '😊 Happy' }, { v: 'OK', l: '😐 OK' }, { v: 'Fussy', l: '😫 Fussy' }] },
+      { k: 'Notes', l: 'Notes', t: 'area', ph: 'e.g. lifted head for a few seconds!' }],
+    to: v => ({ Type: 'Tummy', Start: v.Start, End: iso(T(v.Start) + v.Minutes * 6e4), Minutes: v.Minutes, Tag: v.Tag, Detail: v.Detail, Notes: v.Notes }) },
+  milestones: { sheet: 'Milestones', e: '🌟', title: 'milestone', fields: () => [
+      { k: 'Title', l: 'Milestone or first', t: 'text', req: 1, ph: 'e.g. First bath' }, { k: 'Date', l: 'Date', t: 'date' },
+      { k: 'Notes', l: 'The story (who saw it, how it happened)', t: 'area' }, { k: 'Key', t: 'hidden' }, { k: 'Category', t: 'hidden' }],
+    to: v => ({ Key: v.Key || '', Title: v.Title, Category: v.Category || 'First', Date: iso(new Date(v.Date + 'T12:00').getTime()), Notes: v.Notes }),
+    from: r => ({ ...r, Date: toDateInput(T(r.Date)) }),
+    check: v => v.Date ? '' : 'Pick a date' },
+  mom: { sheet: 'Mom', e: '🍵', title: 'check-in', fields: () => [
+      { k: 'Date', l: 'Time', t: 'dt' }, { k: 'Mood', l: 'Mood', t: 'chips', o: [1, 2, 3, 4, 5].map(v => ({ v, l: MOODS[v] })) },
+      { k: 'Pain', l: 'Pain (0–10)', t: 'chips', sm: 1, o: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+      { k: 'Bleeding', l: 'Bleeding', t: 'chips', o: ['None', 'Spotting', 'Light', 'Moderate', 'Heavy ⚠️'] },
+      { k: 'SleepHrs', l: 'Your sleep (last 24h)', t: 'num', u: 'hours', step: .5 }, { k: 'Water', l: 'Water', t: 'num', u: 'glasses' },
+      { k: 'Notes', l: 'Notes (how you’re feeling, what helped)', t: 'area' }],
+    to: v => ({ Date: v.Date, Mood: v.Mood, Pain: v.Pain, Bleeding: v.Bleeding, SleepHrs: v.SleepHrs, Water: v.Water, Notes: v.Notes }) },
+};
+const nightOrNap = s => { const h = new Date(s).getHours(); return h >= 19 || h < 6 ? 'Night' : 'Nap'; };
+function prior(type, key, pred = () => true) { const sheet = type === 'Health' ? 'Health' : 'Log'; return [...new Set(sorted(S.data[sheet]).filter(r => (sheet === 'Health' || r.Type === type) && pred(r)).map(r => r[key]).filter(Boolean))].slice(0, 15); }
+
+function fieldHTML(f, v) {
+  const id = 'f_' + f.k, wrap = inner => `<div class="fld"><label for="${id}">${f.l}${f.req ? '' : ' <span style="text-transform:none;letter-spacing:0;font-weight:600">(optional)</span>'}</label>${inner}</div>`;
+  const num = (i, val, step, u, ph) => `<div class="num"><button type="button" data-step="-${step}" data-for="${i}">−</button><input type="number" inputmode="decimal" step="any" id="${i}" value="${val ?? ''}" placeholder="${ph || '0'}"><button type="button" data-step="${step}" data-for="${i}">+</button>${u ? `<span class="u">${u}</span>` : ''}</div>`;
+  switch (f.t) {
+    case 'hidden': return `<input type="hidden" id="${id}" value="${esc(v ?? '')}">`;
+    case 'dt': return wrap(`<input type="datetime-local" id="${id}" value="${v ? toInput(T(v)) : ''}">`).replace(' <span style="text-transform:none;letter-spacing:0;font-weight:600">(optional)</span>', '');
+    case 'date': return wrap(`<input type="date" id="${id}" value="${esc(v || '')}">`);
+    case 'num': return wrap(num(id, v, f.step || 1, f.u, f.ph));
+    case 'wt': {
+      if (imp()) { const tot = blank(v) || !v ? null : v * KG_LB * 16; let lb = tot == null ? '' : Math.floor(tot / 16), oz = tot == null ? '' : round(tot - lb * 16, 1); if (oz >= 16) { lb++; oz = 0; }
+        return wrap(`<div class="two">${num(id + '_lb', lb, 1, 'lb')}${num(id + '_oz', oz, .5, 'oz')}</div>`); }
+      return wrap(num(id, blank(v) ? '' : round(v, 3), .05, 'kg'));
+    }
+    case 'chips': { const tips = f.o.some(o => o.tip), cur = f.o.find(o => typeof o === 'object' && !blank(v) && String(o.v) === String(v));
+      return wrap(`<div class="chips" id="${id}" ${tips ? 'data-tips="1"' : ''}>${f.o.map(o => { const val = typeof o === 'object' ? o.v : o, lab = typeof o === 'object' ? (o.l ?? o.v) : o; return `<button type="button" class="chip ${f.sm ? 'sm' : ''} ${o.bg ? 'sw' : ''} ${!blank(v) && String(val) === String(v) ? 'on' : ''}" data-v="${esc(val)}"${o.bg ? ` style="background:${o.bg};color:${o.fg};border-color:rgba(0,0,0,.12)"` : ''}${o.tip ? ` data-tip="${esc(o.tip)}"${o.warn ? ' data-warn="1"' : ''}` : ''}>${esc(lab)}</button>`; }).join('')}</div>${tips ? `<div class="tipbox ${cur?.warn ? 'warn' : ''}" id="${id}_tip">${cur?.tip ? esc(cur.tip) : 'Tap a color to see what it means.'}</div>` : ''}`); }
+    case 'area': return wrap(`<textarea id="${id}" placeholder="${esc(f.ph || '')}">${esc(v || '')}</textarea>`);
+    default: return wrap(`<input id="${id}" value="${esc(v || '')}" placeholder="${esc(f.ph || '')}" ${f.list && f.list.length ? `list="${id}_l"` : ''} autocomplete="off">${f.list && f.list.length ? `<datalist id="${id}_l">${f.list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : ''}`);
+  }
+}
+function readField(f) {
+  const el = $('#f_' + f.k);
+  switch (f.t) {
+    case 'dt': return el.value ? iso(new Date(el.value).getTime()) : '';
+    case 'date': return el.value;
+    case 'num': return el.value === '' ? '' : +el.value;
+    case 'wt': if (imp()) { const lb = +$('#f_' + f.k + '_lb').value || 0, oz = +$('#f_' + f.k + '_oz').value || 0; return lb || oz ? round((lb + oz / 16) / KG_LB, 3) : ''; } return el.value === '' ? '' : +el.value;
+    case 'chips': { const on = $('.on', el); if (!on) return ''; const v = on.dataset.v; return /^\d+$/.test(v) ? +v : v; }
+    default: return el.value.trim();
+  }
+}
+function openForm(key, opt = {}) {
+  const F = FORMS[key], fields = F.fields(), from = F.from || (r => ({ ...r }));
+  let v = {};
+  if (opt.row) v = from(opt.row);
+  else {
+    if (F.prefill) { const last = sorted(S.data[F.sheet]).find(r => formKey(F.sheet, r) === key); if (last) { const lv = from(last); F.prefill.forEach(k => v[k] = lv[k]); } }
+    Object.assign(v, F.defaults ? F.defaults() : {}, opt.preset || {});
+    fields.forEach(f => { if (f.t === 'dt' && blank(v[f.k])) v[f.k] = iso(now()); if (f.t === 'date' && f.k === 'Date' && blank(v[f.k])) v[f.k] = toDateInput(now()); });
+  }
+  S.form = { key, fields, id: opt.row?.ID };
+  showSheet(`<div class="sheet-h"><span class="bubble big" style="background:var(--matcha-mist)">${F.e}</span><h2>${opt.row ? 'Edit' : 'Add'} ${F.title}</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <form id="frm" onsubmit="event.preventDefault();saveForm()">${fields.map(f => fieldHTML(f, v[f.k])).join('')}</form>
+    <div class="sheet-actions">${opt.row ? `<button class="btn ghost danger" id="delBtn" onclick="armDelete(this,'${F.sheet}','${opt.row.ID}')">Delete</button>` : ''}<span class="grow"></span><button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn primary" onclick="saveForm()">Save</button></div>`, 'form');
+}
+function saveForm() {
+  const { key, fields, id } = S.form, F = FORMS[key], v = {};
+  fields.forEach(f => v[f.k] = readField(f));
+  for (const f of fields) if (f.req && blank(v[f.k])) return toast(`Please add ${f.l.toLowerCase()}`);
+  const msg = F.check && F.check(v); if (msg) return toast(msg);
+  const row = F.to(v);
+  closeSheet();
+  if (id) {
+    const r = S.data[F.sheet].find(x => x.ID === id); if (r) Object.assign(r, row);
+    render(); sync(api('update', F.sheet, id, row)); toast('Updated ✓');
+  } else addRow(F.sheet, row, F.sheet === 'Milestones' ? `🌟 ${esc(row.Title)}, saved to the memory book` : `${F.e} ${F.title[0].toUpperCase() + F.title.slice(1)} saved`);
+}
+function editRow(sheet, id) { const r = S.data[sheet].find(x => x.ID === id); if (r) openForm(formKey(sheet, r), { row: r }); }
+function armDelete(btn, sheet, id) {
+  if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Tap again to delete'; setTimeout(() => { if (btn.isConnected) { btn.classList.remove('armed'); btn.textContent = 'Delete'; } }, 3000); return; }
+  closeSheet(); const r = S.data[sheet].find(x => x.ID === id);
+  S.data[sheet] = S.data[sheet].filter(x => x.ID !== id); render(); sync(api('remove', sheet, id));
+  toast('Deleted', r ? () => { S.data[sheet].push(r); render(); sync(api('add', sheet, r)); toast('Restored'); } : null);
+}
+function addRow(sheet, row, msg) {
+  row.ID = uid(); row.Created = iso(now()); row.Caregiver = row.Caregiver || who();
+  S.data[sheet].push(row); render(); sync(api('add', sheet, row));
+  toast(msg, () => { S.data[sheet] = S.data[sheet].filter(x => x.ID !== row.ID); render(); sync(api('remove', sheet, row.ID)); toast('Undone'); });
+}
+function giveAgain(id) { const r = L().find(x => x.ID === id); if (r) openForm('med', { preset: { Detail: r.Detail, Amount: r.Amount, Unit: r.Unit } }); }
+function quickDiaper(kind) { addRow('Log', { Type: 'Diaper', Detail: kind, Start: iso(now()) }, { Wet: '💧 Wet diaper logged', Dirty: '💩 Dirty diaper logged', Both: '🧷 Wet + dirty logged' }[kind]); }
+function addWater() {
+  const e = S.data.Mom.find(r => when(r) >= dayStart(0));
+  if (e) { e.Water = (+e.Water || 0) + 1; render(); sync(api('update', 'Mom', e.ID, { Water: e.Water })); toast(`💧 ${e.Water} glass${e.Water > 1 ? 'es' : ''} today. Nice!`); }
+  else addRow('Mom', { Date: iso(now()), Water: 1 }, '💧 1 glass today. Nice!');
+}
+function openPicker() {
+  const items = [['breast', '🤱', 'Nursing'], ['bottle', '🍼', 'Bottle'], ['solids', '🥣', 'Solids'], ['sleep', '🌙', 'Sleep'], ['diaper', '🧷', 'Diaper'], ['tummy', '🐢', 'Tummy time'], ['milestones', '🌟', 'Milestone'], ['pump', '🥛', 'Pump'], ['med', '💊', 'Medicine'], ['temp', '🌡️', 'Temp'], ['note', '📝', 'Note'], ['growth', '📏', 'Growth'], ['health', '🩺', 'Health'], ['mom', '🍵', 'Mama']];
+  showSheet(`<div class="sheet-h"><h2>Add an entry</h2><button class="x" onclick="closeSheet()">✕</button></div><p class="muted small" style="margin-top:-8px">For past events: pick a type, then change the time.</p><div class="quick">${items.map(([k, e, l]) => `<button class="tile" style="--tint:var(--matcha-mist)" onclick="openForm('${k}')"><span>${e}</span>${l}</button>`).join('')}</div>`, 'picker');
+}
+
+/* ---------- timers ---------- */
+function breastMs(t, s) { return (t[s] || 0) + (t.side === s ? now() - t.since : 0); }
+function openNurse() { S.sheetKind = 'nurse'; showSheet('', 'nurse'); renderNurse(); }
+function renderNurse() {
+  if (!S.sheetOpen || S.sheetKind !== 'nurse') return;
+  const t = S.timers.breast, lastB = sorted(L()).find(r => r.Type === 'Feed' && r.Detail === 'Breast');
+  const sug = !t && lastB?.Tag ? (lastB.Tag === 'L' ? 'R' : 'L') : '';
+  const side = s => `<button class="sidebtn ${t?.side === s ? 'run' : ''} ${sug === s ? 'suggest' : ''}" onclick="breastTap('${s}')"><b>${s}</b><span class="t" data-bt="${s}">${t ? stopwatch(breastMs(t, s)) : '0:00'}</span><small>${t?.side === s ? 'tap to pause' : 'tap to start'}</small></button>`;
+  $('#panel').innerHTML = `<div class="sheet-h"><span class="bubble big" style="background:#FBE5DA">🤱</span><h2>Nursing</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <p class="muted" style="margin:-8px 0 14px;font-weight:700">${t ? `Started ${clock(T(t.startedAt))}. The timer keeps running if you close this.` : lastB ? `Last time ended on ${lastB.Tag === 'L' ? 'left' : 'right'}, ${ago(when(lastB))}.` : 'Tap a side to start.'}</p>
+    <div class="sides">${side('L')}${side('R')}</div>
+    <div class="total">Total <span data-bt="T">${t ? stopwatch(breastMs(t, 'L') + breastMs(t, 'R')) : '0:00'}</span></div>
+    <div class="sheet-actions">${t ? `<button class="btn ghost danger" onclick="breastDiscard(this)">Discard</button>` : `<button class="btn ghost" onclick="openForm('breast')">Enter manually</button>`}<span class="grow"></span>${t ? `<button class="btn primary" onclick="breastSave()">Done · save feed</button>` : ''}</div>`;
+}
+function breastTap(side) {
+  const n = now(), t = S.timers.breast || { startedAt: iso(n), L: 0, R: 0, side: null, since: 0, last: null };
+  if (t.side) t[t.side] += n - t.since;
+  if (t.side === side) t.side = null; else { t.side = side; t.since = n; t.last = side; }
+  S.timers.breast = t; pushTimers(); renderNurse();
+}
+function breastSave() {
+  const t = S.timers.breast; if (!t) return;
+  const l = round(breastMs(t, 'L') / 6e4, 1), r = round(breastMs(t, 'R') / 6e4, 1);
+  S.timers.breast = null; pushTimers(); closeSheet();
+  addRow('Log', { Type: 'Feed', Detail: 'Breast', Start: t.startedAt, End: iso(now()), Minutes: round(l + r, 1), Left: l || '', Right: r || '', Tag: t.last || '' }, `🤱 Nursing saved · ${hm(l + r)}`);
+}
+function breastDiscard(btn) {
+  if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Tap again to discard'; return; }
+  S.timers.breast = null; pushTimers(); closeSheet(); render(); toast('Timer discarded');
+}
+function sleepToggle() {
+  const sl = S.timers.sleep;
+  if (sl) {
+    const st = sl.startedAt, end = iso(now());
+    S.timers.sleep = null; pushTimers();
+    addRow('Log', { Type: 'Sleep', Detail: nightOrNap(st), Start: st, End: end, Minutes: Math.round((T(end) - T(st)) / 6e4) }, `☀️ Good morning! Slept ${hm((T(end) - T(st)) / 6e4)}`);
+  } else { S.timers.sleep = { startedAt: iso(now()) }; pushTimers(); render(); toast('🌙 Sweet dreams. Sleep timer started'); }
+}
+function tummyToggle() {
+  const t = S.timers.tummy;
+  if (t) {
+    const st = t.startedAt, min = round((now() - T(st)) / 6e4, 1), before = dayStats(dayStart(0), dayStart(-1)).tummy - min, goal = tummyGoal();
+    S.timers.tummy = null; pushTimers();
+    addRow('Log', { Type: 'Tummy', Start: st, End: iso(now()), Minutes: min }, `🐢 ${hm(min)} of tummy time · ${hm(before + min)} of ${goal}m today${before + min >= goal ? ' 🎉' : ''}`);
+  } else { S.timers.tummy = { startedAt: iso(now()) }; pushTimers(); render(); toast('🐢 Tummy time! Stay close and watch baby'); }
+}
+function adjustSleep() {
+  showSheet(`<div class="sheet-h"><span class="bubble big" style="background:#E6E0F1">😴</span><h2>When did they fall asleep?</h2><button class="x" onclick="closeSheet()">✕</button></div>
+    <div class="fld"><label>Fell asleep at</label><input type="datetime-local" id="adj" value="${toInput(T(S.timers.sleep.startedAt))}"></div>
+    <div class="btn-row" style="margin-bottom:12px">${[5, 10, 15, 30].map(m => `<button class="chip" onclick="$('#adj').value=toInput(now()-${m}*6e4)">${m} min ago</button>`).join('')}</div>
+    <div class="sheet-actions"><span class="grow"></span><button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn primary" onclick="saveAdjust()">Save</button></div>`, 'adjust');
+}
+function saveAdjust() { const v = $('#adj').value; if (!v || !S.timers.sleep) return closeSheet(); const t = new Date(v).getTime(); if (t > now()) return toast('That’s in the future'); S.timers.sleep.startedAt = iso(t); pushTimers(); closeSheet(); render(); }
+
+/* ---------- settings ---------- */
+function chipVal(id) { const on = $(`#${id} .on`); return on ? on.dataset.v : ''; }
+function saveSettingsForm() {
+  const s = { name: $('#s_name').value.trim() || 'Baby', birth: $('#s_birth').value, sex: chipVal('s_sex') || 'girl', units: chipVal('s_units') || 'imperial', temp: chipVal('s_temp') || 'F', tummyGoal: +$('#s_tg').value || '',
+    caregivers: $('#s_cg').value.split(',').map(x => x.trim()).filter(Boolean) };
+  if (!s.caregivers.length) s.caregivers = ['Me'];
+  if (S.settings.signs) s.signs = S.settings.signs;
+  S.settings = s; render(); sync(api('saveSettings', s)); toast('Settings saved 🍵');
+}
+
+/* ---------- doctor summary (print / save as PDF) ---------- */
+function printReport() {
+  const st = set(), rows = [];
+  for (let i = 7; i >= 1; i--) { const a = dayStart(i), s = dayStats(a, dayStart(i - 1)); rows.push(`<tr><td>${new Date(a).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</td><td>${s.feeds}</td><td>${s.bottle ? fmtVol(s.bottle) : '—'}</td><td>${s.breast ? hm(s.breast) : '—'}</td><td>${hm(s.sleep)}</td><td>${s.wet}</td><td>${s.dirty}</td><td>${s.tummy ? hm(s.tummy) : '—'}</td></tr>`); }
+  const since = dayStart(14), lg = sorted(L());
+  const list = (arr, fn) => arr.length ? `<table>${arr.map(fn).join('')}</table>` : '<p>None logged.</p>';
+  const g = sorted(S.data.Growth).slice(0, 6);
+  $('#print').innerHTML = `<h1>${esc(st.name)}: care summary</h1><p>${st.birth ? `Born ${new Date(st.birth + 'T00:00').toLocaleDateString()} · ${ageText()} · ` : ''}Printed ${new Date().toLocaleString()}</p>
+    <h2>Last 7 days</h2><table><tr><th>Day</th><th>Feeds</th><th>Bottle</th><th>Nursing</th><th>Sleep</th><th>Wet</th><th>Dirty</th><th>Tummy</th></tr>${rows.join('')}</table>
+    <h2>Milestones & firsts</h2>${list(sorted(S.data.Milestones), r => `<tr><td>${dateShort(when(r))}</td><td>${esc(r.Title)}</td><td>${esc(r.Category || '')}</td><td>${ageAt(when(r)) ? 'at ' + esc(ageAt(when(r))) : ''}</td></tr>`)}
+    <h2>Growth</h2>${list(g, r => `<tr><td>${dateShort(when(r))}</td><td>${fmtWt(r.WeightKg)}</td><td>${+r.LengthCm ? outLen(r.LengthCm) + ' ' + lenU() : ''}</td><td>${+r.HeadCm ? 'Head ' + outLen(r.HeadCm) + ' ' + lenU() : ''}</td></tr>`)}
+    <h2>Questions for the doctor</h2>${list(lg.filter(r => r.Type === 'Note' && r.Detail === 'Question'), r => `<tr><td>${dateShort(when(r))}</td><td>${esc(r.Notes)}</td></tr>`)}
+    <h2>Medicines (14 days)</h2>${list(lg.filter(r => r.Type === 'Med' && when(r) >= since), r => `<tr><td>${dateShort(when(r))} ${clock(when(r))}</td><td>${esc(describe(r).title)}</td></tr>`)}
+    <h2>Temperatures (14 days)</h2>${list(lg.filter(r => r.Type === 'Temp' && when(r) >= since), r => `<tr><td>${dateShort(when(r))} ${clock(when(r))}</td><td>${outT(r.Amount)}${tU()} ${esc(r.Tag || '')}</td></tr>`)}
+    <h2>Notes & milestones (14 days)</h2>${list(lg.filter(r => r.Type === 'Note' && r.Detail !== 'Question' && when(r) >= since), r => `<tr><td>${dateShort(when(r))}</td><td>${esc(r.Detail)}: ${esc(r.Notes)}</td></tr>`)}
+    <h2>Vaccines & visits</h2>${list(sorted(S.data.Health).filter(r => r.Kind !== 'Appointment'), r => `<tr><td>${r.Date ? dateShort(T(r.Date)) : ''}</td><td>${esc(r.Kind)}</td><td>${esc(r.Title)}</td><td>${esc(r.Provider || '')}</td></tr>`)}`;
+  window.print();
+}
+
+/* ---------- shell ---------- */
+function showSheet(html, kind) { S.sheetOpen = true; S.sheetKind = kind; $('#panel').innerHTML = html; $('#sheet').classList.remove('hidden'); }
+function closeSheet() { S.sheetOpen = false; S.sheetKind = null; $('#sheet').classList.add('hidden'); render(); }
+function go(v) { S.view = v; store.set('view', v); render(); $('#main').scrollTop = 0; }
+function render() {
+  if (!S.loaded) return;
+  $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
+  $('#main').innerHTML = (VIEWS[S.view] || VIEWS.today)();
+  $('#brandSub').textContent = set().name + (ageText() ? ' · ' + ageText().replace(' old', '') : '');
+  const sel = $('#whoSel'), cg = set().caregivers;
+  sel.innerHTML = cg.map(c => `<option ${c === who() ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  tick();
+}
+function tick() {
+  $$('[data-ago]').forEach(el => el.textContent = ago(+el.dataset.ago));
+  $$('[data-dur]').forEach(el => el.textContent = hm((now() - +el.dataset.dur) / 6e4));
+  $$('[data-sw]').forEach(el => el.textContent = stopwatch(now() - +el.dataset.sw));
+  const t = S.timers.breast;
+  if (t) $$('[data-bt]').forEach(el => { const s = el.dataset.bt; el.textContent = stopwatch(s === 'T' ? breastMs(t, 'L') + breastMs(t, 'R') : breastMs(t, s)); });
+}
+let toastTimer;
+function toast(msg, undo) {
+  const el = $('#toast'); el.innerHTML = `<span>${msg}</span>${undo ? '<button>Undo</button>' : ''}`; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), undo ? 5000 : 2600);
+  if (undo) $('button', el).onclick = () => { el.classList.remove('show'); undo(); };
+}
+
+document.addEventListener('click', e => {
+  const nav = e.target.closest('.nav'); if (nav) return go(nav.dataset.v);
+  const chip = e.target.closest('.chips .chip');
+  if (chip && !chip.getAttribute('onclick')) { const was = chip.classList.contains('on'); $$('.chip', chip.parentElement).forEach(c => c.classList.remove('on')); if (!was || chip.parentElement.id.startsWith('s_')) chip.classList.add('on');
+    if (chip.parentElement.dataset.tips) { const box = $('#' + chip.parentElement.id + '_tip'); if (box) { const on = !was && chip.dataset.tip; box.textContent = on ? chip.dataset.tip : 'Tap a color to see what it means.'; box.classList.toggle('warn', !!(on && chip.dataset.warn)); } }
+    return; }
+  const step = e.target.closest('[data-step]');
+  if (step) { const inp = $('#' + step.dataset.for); inp.value = Math.max(0, round((+inp.value || 0) + +step.dataset.step, 2)); return; }
+  if (e.target.id === 'sheet') closeSheet();
+});
+const hoverTip = document.createElement('div'); hoverTip.id = 'hoverTip'; document.body.appendChild(hoverTip);
+document.addEventListener('mouseover', e => {
+  const c = e.target.closest('[data-tip]'); if (!c || !matchMedia('(hover: hover)').matches) return;
+  hoverTip.textContent = c.dataset.tip; hoverTip.className = 'show' + (c.dataset.warn ? ' warn' : '');
+  const r = c.getBoundingClientRect(), w = hoverTip.offsetWidth, ht = hoverTip.offsetHeight;
+  const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), top = r.top - ht - 10 < 8 ? r.bottom + 10 : r.top - ht - 10;
+  hoverTip.style.left = left + 'px'; hoverTip.style.top = top + 'px';
+});
+document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]')) hoverTip.className = ''; });
+$('#whoSel').addEventListener('change', e => { store.set('who', e.target.value); toast(`Logging as ${e.target.value}`); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+$('#brandBowl').innerHTML = bowl(42);
+$('#main').innerHTML = `<div class="loading"><div>${bowl(96)}<p>Whisking up your data…</p></div></div>`;
+setInterval(tick, 1000);
+setInterval(() => { if (!document.hidden) refresh(); }, IS_GAS ? 45000 : 600000);
+
+/* =========================================================
+   DEMO DATA (only used outside Google Apps Script)
+   ========================================================= */
+const Mock = IS_GAS ? null : (() => {
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const id = () => 'd' + Math.random().toString(36).slice(2, 10);
+  const birth = dayStart(26), db = { Log: [], Growth: [], Health: [], Mom: [], Milestones: [] };
+  const add = (s, o) => db[s].push(Object.assign({ ID: id(), Caregiver: ['Mom', 'Mom', 'Dad', 'Grandma'][Math.floor(rnd() * 4)] }, o));
+  let t = dayStart(10) - 3 * 36e5, k = 0; const end = now() - 25 * 6e4;
+  while (t < end) {
+    k++;
+    if (rnd() < .72) { const l = Math.round(6 + rnd() * 9), r = Math.round(4 + rnd() * 9), last = k % 2 ? 'R' : 'L';
+      add('Log', { Type: 'Feed', Detail: 'Breast', Start: iso(t), End: iso(t + (l + r) * 6e4), Minutes: l + r, Left: l, Right: r, Tag: last }); }
+    else add('Log', { Type: 'Feed', Detail: 'Bottle', Start: iso(t), Amount: round((2 + rnd() * 1.5) * ML_OZ, 1), Unit: 'ml', Tag: rnd() < .6 ? 'Breast milk' : 'Formula' });
+    const dt = t + 28 * 6e4; if (dt < end) { const d = rnd() < .45 ? (rnd() < .5 ? 'Both' : 'Dirty') : 'Wet'; add('Log', { Type: 'Diaper', Start: iso(dt), Detail: d, Tag: d !== 'Wet' ? (rnd() < .7 ? 'Mustard' : 'Yellow') : '' }); }
+    const h = new Date(t).getHours(), night = h >= 20 || h < 6;
+    const ss = t + (35 + rnd() * 20) * 6e4, len = (night ? 110 + rnd() * 90 : 40 + rnd() * 70) * 6e4;
+    if (ss + len < end) add('Log', { Type: 'Sleep', Detail: night ? 'Night' : 'Nap', Start: iso(ss), End: iso(ss + len), Minutes: Math.round(len / 6e4), Tag: night ? 'Bassinet' : ['Crib', 'Contact nap', 'Carrier'][Math.floor(rnd() * 3)] });
+    if (h >= 9 && h < 12 && rnd() < .45) add('Log', { Type: 'Pump', Start: iso(t + 70 * 6e4), Left: round(1.5 * ML_OZ, 1), Right: round(1.8 * ML_OZ, 1), Amount: round(3.3 * ML_OZ, 1), Unit: 'ml', Minutes: 15 });
+    t = ss + len + (12 + rnd() * 25) * 6e4;
+  }
+  for (let i = 9; i >= 0; i--) add('Log', { Type: 'Med', Detail: 'Vitamin D drops', Amount: 1, Unit: 'drops', Start: iso(dayStart(i) + 9.25 * 36e5) });
+  for (let i = 9; i >= 0; i--) [9.6, 13.2, 17.4].forEach((hr, j) => { if (j === 2 && i > 6) return; const m = round(2 + (9 - i) * .45 + j * .6 + rnd(), 1);
+    add('Log', { Type: 'Tummy', Start: iso(dayStart(i) + hr * 36e5), End: iso(dayStart(i) + hr * 36e5 + m * 6e4), Minutes: m, Tag: j === 1 ? 'On a grown-up’s chest' : 'Floor mat', Detail: rnd() < .7 ? 'Happy' : 'Fussy' }); });
+  db.Log = db.Log.filter(r => T(r.Start) < now());
+  [['m2s0', 'Calms down when spoken to or picked up', 'Social & emotional', 3], ['m2s1', 'Looks at your face', 'Social & emotional', 9], ['m2m1', 'Moves both arms and both legs', 'Movement', 6],
+   ['m2l1', 'Reacts to loud sounds', 'Talking & listening', 12, 'Startled when the dog barked'], ['m2s3', 'Smiles when you talk to or smile at them', 'Social & emotional', 24, 'First real smile, at Dad! 🥹'],
+   ['', 'First bath', 'First', 2, 'Cried the whole time, then fell asleep'], ['', 'Umbilical cord stump fell off', 'First', 11], ['', 'Back to birth weight', 'First', 13], ['', 'First walk outside', 'First', 15, 'Around the block in the stroller']]
+    .forEach(([Key, Title, Category, d, Notes]) => add('Milestones', { Key, Title, Category, Date: iso(birth + d * 864e5 + 12 * 36e5), Notes: Notes || '' }));
+  add('Log', { Type: 'Temp', Start: iso(dayStart(4) + 15 * 36e5), Amount: 37.2, Unit: '°C', Tag: 'Rectal', Notes: 'Felt warm after bath, was fine' });
+  add('Log', { Type: 'Note', Detail: 'Question', Start: iso(dayStart(1) + 14 * 36e5), Notes: 'Is the baby acne on her cheeks normal?' });
+  add('Log', { Type: 'Note', Detail: 'Note', Start: iso(dayStart(0) + 8 * 36e5), Notes: 'Loved tummy time on the play mat today' });
+  [[0, 3.35, 50.5, 34.5, 'Birth'], [4, 3.12, '', '', 'Newborn check'], [13, 3.48, 51.4, 35.2, '2-week checkup'], [22, 3.86, 52.6, 36.1, 'Weight check']]
+    .forEach(([d, w, l, h, n]) => add('Growth', { Date: iso(birth + d * 864e5 + 12 * 36e5), WeightKg: w, LengthCm: l, HeadCm: h, Notes: n }));
+  add('Health', { Kind: 'Vaccine', Title: 'Hepatitis B, dose 1', Date: iso(birth + 10 * 36e5), Provider: 'St. Mary’s Hospital', NextDue: iso(birth + 35 * 864e5) });
+  add('Health', { Kind: 'Visit', Title: 'Newborn check', Date: iso(birth + 4 * 864e5 + 10 * 36e5), Provider: 'Dr. Patel', Notes: 'Mild jaundice, resolving' });
+  add('Health', { Kind: 'Visit', Title: '2-week checkup', Date: iso(birth + 13 * 864e5 + 11 * 36e5), Provider: 'Dr. Patel', Notes: 'Back above birth weight 🎉' });
+  add('Health', { Kind: 'Appointment', Title: '1-month well visit', Date: iso(dayStart(-5) + 10 * 36e5), Provider: 'Dr. Patel' });
+  for (let i = 9; i >= 0; i--) add('Mom', { Date: iso(dayStart(i) + 21 * 36e5), Mood: [3, 3, 2, 4, 3, 4, 4, 5, 4, 4][9 - i], Pain: Math.max(1, 6 - Math.floor((9 - i) / 2)), Bleeding: i > 5 ? 'Light' : 'Spotting', Water: 5 + Math.floor(rnd() * 4), SleepHrs: round(4 + rnd() * 2.5, 1) });
+  db.Mom = db.Mom.filter(r => T(r.Date) < now());
+  let settings = { name: 'Mochi', birth: toDateInput(birth), sex: 'girl', units: 'imperial', temp: 'F', caregivers: ['Mom', 'Dad', 'Grandma'], signs: ['milk', 'more', 'all-done'] }, timers = {};
+  return {
+    getAll: () => ({ log: db.Log, growth: db.Growth, health: db.Health, mom: db.Mom, milestones: db.Milestones, settings, timers, ssUrl: '' }),
+    add: (s, o) => { db[s].push(o); return o.ID; },
+    update: (s, i, o) => { const r = db[s].find(x => x.ID === i); if (r) Object.assign(r, o); return true; },
+    remove: (s, i) => { db[s] = db[s].filter(x => x.ID !== i); return true; },
+    saveSettings: o => (settings = o),
+    setTimers: o => (timers = o || {}),
+  };
+})();
+
+refresh(true);
+</script>
+</body>
+</html>
