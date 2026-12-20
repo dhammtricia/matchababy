@@ -3,23 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Matcha Baby</title>
+<meta name="description" content="Our family baby tracker.">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Matcha Baby">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#E8EFDD">
+<meta name="theme-color" content="#E8EFDD" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1B201A" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="icon" href="icon.png">
-<title>Matcha Baby</title>
+<link rel="icon" href="icon-192.png">
 <style>
-  /* no rubber-band bounce: the page is pinned and never scrolls */
+  /* the page is pinned and never scrolls, so there's no rubber-band bounce */
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #FBF7EE; }
-  body { position: fixed; inset: 0; }
+  body { position: fixed; inset: 0; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #34402E; }
   iframe { display: block; border: 0; width: 100%; height: 100%; }
+  /* loading screen shown while the app opens */
+  #splash { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; background: #FBF7EE; transition: opacity .45s ease; z-index: 2; }
+  #splash.gone { opacity: 0; pointer-events: none; }
+  #splash svg { width: 120px; height: 120px; animation: bob 1.8s ease-in-out infinite; }
+  #splash h1 { margin: 10px 0 4px; font-size: 26px; font-weight: 700; letter-spacing: .2px; }
+  #splash p { margin: 0; color: #7D8774; font-weight: 600; }
+  #splash .help { display: none; margin-top: 18px; max-width: 300px; font-size: 14px; line-height: 1.4; }
+  #splash.slow .help, #splash.offline .help { display: block; }
+  #splash a { color: #4F6B43; font-weight: 700; }
+  @keyframes bob { 50% { transform: translateY(-6px) rotate(-2deg); } }
+  @media (prefers-reduced-motion: reduce) { #splash svg { animation: none; } }
+  @media (prefers-color-scheme: dark) {
+    html, body, #splash { background: #1B201A; color: #E6E9DF; }
+    #splash p { color: #A1AA96; } #splash a { color: #B9D19E; }
+  }
 </style>
 </head>
 <body>
+  <div id="splash" role="status">
+    <div>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><g><ellipse cx="32" cy="57" rx="19" ry="3.2" fill="#000" opacity=".06"/><path d="M8 30h48c0 14-10.7 24-24 24S8 44 8 30z" fill="#F4ECDD" stroke="#D9CCB3" stroke-width="1.5"/><ellipse cx="32" cy="30" rx="24" ry="6" fill="#8FAE74"/><ellipse cx="32" cy="29.2" rx="19" ry="3.6" fill="#A9C58E"/><path d="M26 28.5c3.5-1.8 8.5-1.8 12 0" stroke="#D3E3BE" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="25" cy="41" r="1.9" fill="#4A3F35"/><circle cx="39" cy="41" r="1.9" fill="#4A3F35"/><path d="M29.5 44.3q2.5 2.3 5 0" stroke="#4A3F35" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="20.5" cy="44.6" r="2.7" fill="#F2B8A8" opacity=".75"/><circle cx="43.5" cy="44.6" r="2.7" fill="#F2B8A8" opacity=".75"/><path d="M33 23c0-7.5 5-12.5 12.5-12.5C44.5 18 40 23 33 23z" fill="#5E7F4B"/><path d="M33.5 22.5c2.5-4.5 5.5-7.5 10-9.5" stroke="#9DBB82" stroke-width="1.3" fill="none" stroke-linecap="round"/></g></svg>
+      <h1>Matcha Baby</h1>
+      <p id="msg">Whisking up your data…</p>
+      <p class="help" id="help">Taking a while? Check the Wi-Fi, or <a id="direct" href="#" target="_blank" rel="noopener">open the app directly</a>.</p>
+    </div>
+  </div>
+
   <!-- Your Matcha Baby web app link -->
-  <iframe src="https://script.google.com/macros/s/AKfycby0I9r0uTorkDl6WDQ2HqxaKOZJMdVnK1dGW6hYwmUIAZ9uTfdxZVxfoumK1jj9RSrlng/exec" title="Matcha Baby" allow="clipboard-write"></iframe>
+  <iframe id="app" title="Matcha Baby" allow="clipboard-write"
+    src="https://script.google.com/macros/s/AKfycby0I9r0uTorkDl6WDQ2HqxaKOZJMdVnK1dGW6hYwmUIAZ9uTfdxZVxfoumK1jj9RSrlng/exec"></iframe>
+
+<script>
+{
+  const app = document.getElementById('app'), splash = document.getElementById('splash');
+  document.getElementById('direct').href = app.src;
+  const hide = () => setTimeout(() => splash.classList.add('gone'), 350);
+  app.addEventListener('load', hide);
+  setTimeout(() => { if (!splash.classList.contains('gone')) splash.classList.add('slow'); }, 9000);
+  const offline = () => { splash.classList.remove('gone'); splash.classList.add('offline'); document.getElementById('msg').textContent = 'You’re offline. Matcha Baby needs the internet to save.'; };
+  if (!navigator.onLine) offline();
+  addEventListener('offline', offline);
+  addEventListener('online', () => { location.reload(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
 </body>
 </html>
